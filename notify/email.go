@@ -58,10 +58,10 @@ func (e *Email) Enabled() bool {
 	return e != nil && e.token != "" && len(e.to) > 0
 }
 
-// emailTradeMessage is the plain-text trade body prepared by the trader:
-// Telegram Markdown emphasis is flattened for email display.
-func (e *Email) SendTrade(subject, body string) error {
-	return e.Send(subject, body, flattenMarkdown(body))
+// FlattenMarkdown strips Telegram emphasis markers so a message reads
+// naturally as plain-text email body.
+func FlattenMarkdown(s string) string {
+	return strings.NewReplacer("*", "", "`", "").Replace(s)
 }
 
 // Send delivers one email to all configured recipients.
@@ -135,10 +135,4 @@ func (e *Email) Send(subject, html, text string) error {
 		logger.Warnf("⚠️ [Email] permanent bounces: %s", strings.Join(envelope.Result.PermanentBounces, ", "))
 	}
 	return nil
-}
-
-// flattenMarkdown strips Telegram emphasis markers so the text reads
-// naturally in an email client.
-func flattenMarkdown(s string) string {
-	return strings.NewReplacer("*", "", "`", "").Replace(s)
 }

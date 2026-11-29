@@ -6,6 +6,7 @@ import (
 	"nofx/kernel"
 	"nofx/logger"
 	"nofx/market"
+	"nofx/notify"
 	"nofx/trader/types"
 	"sort"
 	"strings"
@@ -141,11 +142,13 @@ func (at *AutoTrader) checkStops() {
 	}
 	for _, record := range events {
 		logger.Infof("🔔 [Trader %s] %s triggered on %s: PnL %.2f", at.id, record.CloseType, record.Symbol, record.RealizedPnL)
-		at.notify(formatCloseMessage(record.Symbol, record.Side, record.ExitPrice, record.RealizedPnL,
-			record.Leverage, record.CloseType, ""))
+		closeMsg := formatCloseMessage(record.Symbol, record.Side, record.ExitPrice, record.RealizedPnL,
+			record.Leverage, record.CloseType, "")
+		at.notify(closeMsg)
 		at.notifyTradeEmail(closeEmailSubject(record.Symbol, record.Side, record.RealizedPnL),
-			formatCloseMessage(record.Symbol, record.Side, record.ExitPrice, record.RealizedPnL,
-				record.Leverage, record.CloseType, ""))
+			closeTradeEmailHTML(record.Symbol, record.Side, record.ExitPrice, record.RealizedPnL,
+				record.Leverage, record.CloseType, ""),
+			notify.FlattenMarkdown(closeMsg))
 	}
 }
 

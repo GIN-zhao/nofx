@@ -3,10 +3,10 @@ package notify
 import "testing"
 
 func TestFlattenMarkdown(t *testing.T) {
-	got := flattenMarkdown("📈 *开仓 BTCUSDT*\n\n信心: *85%*\n`code`")
+	got := FlattenMarkdown("📈 *开仓 BTCUSDT*\n\n信心: *85%*\n`code`")
 	want := "📈 开仓 BTCUSDT\n\n信心: 85%\ncode"
 	if got != want {
-		t.Fatalf("flattenMarkdown = %q, want %q", got, want)
+		t.Fatalf("FlattenMarkdown = %q, want %q", got, want)
 	}
 }
 

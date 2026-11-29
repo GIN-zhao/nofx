@@ -7,6 +7,7 @@ import (
 	"nofx/kernel"
 	"nofx/logger"
 	"nofx/market"
+	"nofx/notify"
 	"nofx/store"
 	"strings"
 	"time"
@@ -133,9 +134,12 @@ func (at *AutoTrader) executeOpen(decision *kernel.Decision, side string) error 
 
 	logger.Infof("  ✓ Position opened: %s %s %.8f @ %.2f (%.2f USDT margin, %dx)",
 		decision.Symbol, side, quantity, fillPrice, margin, decision.Leverage)
-	at.notify(formatOpenMessage(decision, side, fillPrice, margin, quantity))
-	at.notifyTradeEmail(fmt.Sprintf("📈 NOFX 开仓 %s %s @ %.2f (%dx杠杆)", decision.Symbol, strings.ToUpper(side), fillPrice, decision.Leverage),
-		formatOpenMessage(decision, side, fillPrice, margin, quantity))
+	openMsg := formatOpenMessage(decision, side, fillPrice, margin, quantity)
+	at.notify(openMsg)
+	at.notifyTradeEmail(
+		fmt.Sprintf("📈 NOFX 开仓 %s %s @ %.2f (%dx杠杆)", decision.Symbol, strings.ToUpper(side), fillPrice, decision.Leverage),
+		openTradeEmailHTML(decision, side, fillPrice, margin, quantity),
+		notify.FlattenMarkdown(openMsg))
 	return nil
 }
 
@@ -164,8 +168,11 @@ func (at *AutoTrader) executeClose(decision *kernel.Decision, side string) error
 	}
 
 	logger.Infof("  ✓ Position closed: %s %s @ %.2f (PnL %.2f)", decision.Symbol, side, exitPrice, pnl)
-	at.notify(formatCloseMessage(decision.Symbol, side, exitPrice, pnl, leverage, "ai", decision.Reasoning))
-	at.notifyTradeEmail(closeEmailSubject(decision.Symbol, side, pnl), formatCloseMessage(decision.Symbol, side, exitPrice, pnl, leverage, "ai", decision.Reasoning))
+	closeMsg := formatCloseMessage(decision.Symbol, side, exitPrice, pnl, leverage, "ai", decision.Reasoning)
+	at.notify(closeMsg)
+	at.notifyTradeEmail(closeEmailSubject(decision.Symbol, side, pnl),
+		closeTradeEmailHTML(decision.Symbol, side, exitPrice, pnl, leverage, "ai", decision.Reasoning),
+		notify.FlattenMarkdown(closeMsg))
 	return nil
 }
 

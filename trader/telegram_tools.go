@@ -6,6 +6,7 @@ import (
 	"nofx/logger"
 	"nofx/market"
 	"nofx/mcp"
+	"nofx/notify"
 	"nofx/store"
 	"strings"
 )
@@ -350,9 +351,11 @@ func (at *AutoTrader) toolClosePosition(symbol, side, reason string) string {
 	if reason != "" {
 		closeReason += ": " + reason
 	}
-	at.notify(formatCloseMessage(posSymbol, posSide, exitPrice, pnl, leverage, "manual", closeReason))
+	closeMsg := formatCloseMessage(posSymbol, posSide, exitPrice, pnl, leverage, "manual", closeReason)
+	at.notify(closeMsg)
 	at.notifyTradeEmail(closeEmailSubject(posSymbol, posSide, pnl),
-		formatCloseMessage(posSymbol, posSide, exitPrice, pnl, leverage, "manual", closeReason))
+		closeTradeEmailHTML(posSymbol, posSide, exitPrice, pnl, leverage, "manual", closeReason),
+		notify.FlattenMarkdown(closeMsg))
 	return fmt.Sprintf("✅ 已市价平仓 %s %s @ %.4g，盈亏 %.2f USDT（已推送交易记录）", posSymbol, posSide, exitPrice, pnl)
 }
 

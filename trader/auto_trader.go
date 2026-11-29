@@ -204,12 +204,12 @@ func (at *AutoTrader) notify(message string) {
 
 // notifyTradeEmail emails a trade event (open/close) to the configured
 // recipients. Best effort and async so the trading loop never blocks on it.
-func (at *AutoTrader) notifyTradeEmail(subject, body string) {
+func (at *AutoTrader) notifyTradeEmail(subject, htmlBody, textBody string) {
 	if !at.emailer.Enabled() {
 		return
 	}
 	go func() {
-		if err := at.emailer.SendTrade(subject, body); err != nil {
+		if err := at.emailer.Send(subject, htmlBody, textBody); err != nil {
 			logger.Warnf("⚠️ [Trader %s] trade email failed: %v", at.id, err)
 		}
 	}()
