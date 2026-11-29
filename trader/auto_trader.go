@@ -5,6 +5,7 @@ import (
 	"nofx/kernel"
 	"nofx/logger"
 	"nofx/mcp"
+	"nofx/notify"
 	"nofx/store"
 	"nofx/trader/types"
 	"strings"
@@ -40,6 +41,7 @@ type Config struct {
 	Strategy     *store.StrategyConfig
 	ScanInterval time.Duration
 	Notifier     Notifier
+	Emailer      *notify.Email // trade emails (open/close only); nil disables
 	AIClient     mcp.AIClient
 }
 
@@ -52,6 +54,7 @@ type AutoTrader struct {
 	engineMu     sync.RWMutex // guards engine (hot-swapped by Telegram /strategy updates)
 	engine       *kernel.StrategyEngine
 	notifier     Notifier
+	emailer      *notify.Email
 	scanInterval time.Duration
 
 	startTime time.Time
@@ -83,6 +86,7 @@ func NewAutoTrader(cfg Config, trader types.Trader) *AutoTrader {
 		aiClient:     cfg.AIClient,
 		engine:       engine,
 		notifier:     cfg.Notifier,
+		emailer:      cfg.Emailer,
 		scanInterval: cfg.ScanInterval,
 		stopCh:       make(chan struct{}),
 	}
@@ -196,4 +200,17 @@ func (at *AutoTrader) notify(message string) {
 	if err := at.notifier.Send(message); err != nil {
 		logger.Warnf("⚠️ [Trader %s] notification failed: %v", at.id, err)
 	}
+}
+
+// notifyTradeEmail emails a trade event (open/close) to the configured
+// recipients. Best effort and async so the trading loop never blocks on it.
+func (at *AutoTrader) notifyTradeEmail(subject, body string) {
+	if !at.emailer.Enabled() {
+		return
+	}
+	go func() {
+		if err := at.emailer.SendTrade(subject, body); err != nil {
+			logger.Warnf("⚠️ [Trader %s] trade email failed: %v", at.id, err)
+		}
+	}()
 }

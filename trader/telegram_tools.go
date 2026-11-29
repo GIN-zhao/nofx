@@ -351,6 +351,8 @@ func (at *AutoTrader) toolClosePosition(symbol, side, reason string) string {
 		closeReason += ": " + reason
 	}
 	at.notify(formatCloseMessage(posSymbol, posSide, exitPrice, pnl, leverage, "manual", closeReason))
+	at.notifyTradeEmail(closeEmailSubject(posSymbol, posSide, pnl),
+		formatCloseMessage(posSymbol, posSide, exitPrice, pnl, leverage, "manual", closeReason))
 	return fmt.Sprintf("✅ 已市价平仓 %s %s @ %.4g，盈亏 %.2f USDT（已推送交易记录）", posSymbol, posSide, exitPrice, pnl)
 }
 

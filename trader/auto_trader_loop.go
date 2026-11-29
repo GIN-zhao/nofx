@@ -143,6 +143,9 @@ func (at *AutoTrader) checkStops() {
 		logger.Infof("🔔 [Trader %s] %s triggered on %s: PnL %.2f", at.id, record.CloseType, record.Symbol, record.RealizedPnL)
 		at.notify(formatCloseMessage(record.Symbol, record.Side, record.ExitPrice, record.RealizedPnL,
 			record.Leverage, record.CloseType, ""))
+		at.notifyTradeEmail(closeEmailSubject(record.Symbol, record.Side, record.RealizedPnL),
+			formatCloseMessage(record.Symbol, record.Side, record.ExitPrice, record.RealizedPnL,
+				record.Leverage, record.CloseType, ""))
 	}
 }
 

@@ -28,6 +28,12 @@ type Config struct {
 	TelegramBotToken string
 	TelegramChatID   string
 
+	// Email notifier (Cloudflare Email Sending; trade open/close only)
+	EmailToken     string
+	EmailAccountID string // empty = built-in default account
+	EmailFrom      string // empty = built-in default sender
+	EmailTo        []string
+
 	// Paper trading
 	InitialBalance float64 // simulated account principal (USDT)
 	ScanInterval   int     // seconds between trading cycles
@@ -105,6 +111,12 @@ func initConfig() error {
 	cfg.TelegramBotToken = strings.TrimSpace(os.Getenv("TELEGRAM_BOT_TOKEN"))
 	cfg.TelegramChatID = strings.TrimSpace(os.Getenv("TELEGRAM_CHAT_ID"))
 
+	// Email notifier (token empty → disabled; recipients have a built-in default)
+	cfg.EmailToken = strings.TrimSpace(os.Getenv("EMAIL_TOKEN"))
+	cfg.EmailAccountID = strings.TrimSpace(os.Getenv("EMAIL_ACCOUNT_ID"))
+	cfg.EmailFrom = strings.TrimSpace(os.Getenv("EMAIL_FROM"))
+	cfg.EmailTo = splitList(os.Getenv("EMAIL_TO"), defaultEmailRecipients)
+
 	// Paper trading
 	if v := os.Getenv("INITIAL_BALANCE"); v != "" {
 		if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {
@@ -164,4 +176,22 @@ func envBool(name string) bool {
 		return true
 	}
 	return false
+}
+
+// defaultEmailRecipients receives every trade open/close email.
+const defaultEmailRecipients = "1599601858@qq.com,gincodebug@gmail.com"
+
+// splitList splits a comma-separated env value, falling back to the default.
+func splitList(v, fallback string) []string {
+	if strings.TrimSpace(v) == "" {
+		v = fallback
+	}
+	parts := strings.Split(v, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

@@ -11,6 +11,7 @@
 - **AI 决策**：将行情 + 账户 + 持仓 + 历史交易统计组装进 prompt，由配置的 LLM 输出结构化决策（开多/开空/平仓/持有，含止损、止盈、杠杆、仓位大小、信心度）。
 - **本地模拟交易**：SQLite 账本（trader/positions/orders/equity 表），市价即时成交，0.05% taker 手续费，强制止损/止盈，按 `1/杠杆` 估算爆仓价，重启后账本自动恢复。
 - **Telegram 推送**：开仓/平仓消息包含策略、币种现价与 1h/4h 涨跌（市场走向）、本金（保证金）、杠杆、仓位价值、止损止盈、信心度和 AI 分析；触发止损/止盈/爆仓也会推送。连续 3 次周期失败自动进入安全模式并推送告警。
+- **邮件通知**：配置 `EMAIL_TOKEN` 后，每次开仓/平仓（含止损/止盈/爆仓/手动平仓）同步发邮件到配置的收件箱；其余事件不发邮件。
 - **Telegram 双向指令**：直接给 bot 发消息即可查询和控制（仅限配置的 chat）：`/status` 账户总览、`/positions` 持仓明细、`/trades` 最近平仓、`/pause` 暂停开仓、`/resume` 恢复开仓、`/help` 帮助；发任意问题 AI 会结合当前账户与持仓状态回答。
 - **风控兜底**：最大持仓数、BTC/ETH 与山寨币仓位占比上限、最小仓位金额、SL/TP 价格合法性校验（方向错误立即拒绝开仓）。
 
@@ -36,6 +37,8 @@ go build -o nofx .
 | `AI_API_KEY` | AI key（也可用 `DEEPSEEK_API_KEY` 等常规变量） | 必填 |
 | `TELEGRAM_BOT_TOKEN` | @BotFather 创建 bot 获得 | 空（禁用推送） |
 | `TELEGRAM_CHAT_ID` | 目标 chat id | 空（禁用推送） |
+| `EMAIL_TOKEN` | Cloudflare Email Sending token（cfut_ 开头），每次开/平仓发邮件 | 空（禁用邮件） |
+| `EMAIL_TO` | 收件人（逗号分隔） | `1599601858@qq.com,gincodebug@gmail.com` |
 | `INITIAL_BALANCE` | 初始本金 USDT（仅首次建账生效） | `1000` |
 | `SCAN_INTERVAL` | 决策周期秒数 | `300` |
 | `OKX_BASE_URL` | OKX REST 地址（公开行情 + 私有交易） | `https://www.okx.com` |

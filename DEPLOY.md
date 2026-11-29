@@ -75,7 +75,21 @@ TELEGRAM_CHAT_ID=<你的数字 chat id>
 
 > 安全机制：bot 只响应 `TELEGRAM_CHAT_ID` 对应会话，陌生人消息直接忽略。
 
-### 3.3 模拟盘与调度
+### 3.3 邮件通知（可选 — 开仓/平仓邮件）
+
+配置后每次开仓/平仓（含止损/止盈/爆仓、Telegram 手动平仓）会同步发邮件，
+其余事件（启动/暂停等）不发。收件人默认 `1599601858@qq.com` 和 `gincodebug@gmail.com`。
+
+```bash
+EMAIL_TOKEN=<Cloudflare Email Sending API token, cfut_ 开头>
+# 可选覆盖：
+# EMAIL_TO=a@example.com,b@example.com
+# EMAIL_FROM / EMAIL_ACCOUNT_ID   # 默认使用内置发件域与账户
+```
+
+token 不填则邮件通知关闭。发信走 `PROXY_URL` 代理规则（api.cloudflare.com 可直连也可走代理）。
+
+### 3.4 模拟盘与调度
 
 | 变量 | 说明 | 默认 |
 | :--- | :--- | :--- |
@@ -84,7 +98,7 @@ TELEGRAM_CHAT_ID=<你的数字 chat id>
 | `SCAN_INTERVAL` | 决策周期秒数（最小 30） | `300` |
 | `OKX_BASE_URL` | OKX 公开 REST 地址 | `https://www.okx.com` |
 
-### 3.4 OKX 实盘 / demo 交易（可选，默认关闭）
+### 3.5 OKX 实盘 / demo 交易（可选，默认关闭）
 
 > 完整的行为说明、安全机制与上实盘检查清单见 [LIVE.md](LIVE.md)（`live-trading` 分支）。
 
@@ -111,7 +125,7 @@ OKX_ISOLATED=0      # 0 = 全仓（默认），1 = 逐仓
 - **风控提示**：`OKX_DEMO=0` 时所有开平仓都是真实资金，启动日志会打印醒目
   警告，请确认风控参数（最大持仓数、仓位占比）后再上实盘。
 
-### 3.5 代理（国内服务器必看）
+### 3.6 代理（国内服务器必看）
 
 ```bash
 PROXY_URL=http://127.0.0.1:7897   # Clash/V2Ray 混合端口

@@ -2,7 +2,7 @@
 
 `live-trading` 分支新增：机器人可直连 OKX 真实账户（或 OKX 模拟盘 demo），替代本地
 模拟账本执行交易。行情、AI 决策、Telegram 推送与指令、风控节流逻辑全部不变，只换了
-执行交易的 broker。配置方法见 [DEPLOY.md](DEPLOY.md) §3.4。
+执行交易的 broker。配置方法见 [DEPLOY.md](DEPLOY.md) §3.5。
 
 > ⚠️ 实盘涉及真实资金。请先 `OKX_DEMO=1` 在 OKX 模拟盘完整验证一个交易日以上，
 > 确认开仓/止损/止盈/平仓推送都符合预期后再切 `OKX_DEMO=0`。

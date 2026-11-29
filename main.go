@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -126,12 +127,21 @@ func main() {
 		logger.Warnf("⚠️ TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set — notifications disabled")
 	}
 
+	// Trade email (open/close only) via Cloudflare Email Sending.
+	emailer := notify.NewEmail(cfg.EmailToken, cfg.EmailAccountID, cfg.EmailFrom, cfg.EmailTo)
+	if emailer.Enabled() {
+		logger.Infof("✅ Email 通知已启用: %s", strings.Join(cfg.EmailTo, ", "))
+	} else {
+		logger.Warnf("⚠️ EMAIL_TOKEN not set — trade emails disabled")
+	}
+
 	autoTrader := trader.NewAutoTrader(trader.Config{
 		TraderID:     paperTraderID,
 		Store:        st,
 		Strategy:     &strategy,
 		ScanInterval: time.Duration(cfg.ScanInterval) * time.Second,
 		Notifier:     notifier,
+		Emailer:      emailer,
 		AIClient:     aiClient,
 	}, broker)
 	if err := autoTrader.Start(); err != nil {
