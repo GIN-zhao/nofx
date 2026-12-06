@@ -64,6 +64,8 @@ type AutoTrader struct {
 	opensPausedMu sync.RWMutex
 	opensPaused   bool // set via Telegram /pause; existing positions still managed
 
+	stopCheckMu sync.Mutex // serializes checkStops (cycle start + independent ticker)
+
 	runtimeHealthMu     sync.RWMutex
 	safeMode            bool
 	safeModeReason      string
@@ -107,6 +109,24 @@ func (at *AutoTrader) Start() error {
 		at.notify(fmt.Sprintf("🤖 *NOFX 模拟交易已启动*\n\n扫描周期: %s\n候选币种: %s",
 			at.scanInterval, strings.Join(at.staticCoins(), ", ")))
 		at.Run()
+	}()
+
+	// Independent SL/TP/liquidation checker — runs every stopCheckInterval
+	// instead of waiting for the (much longer) AI decision cycle, so triggered
+	// stops close and notify within a minute of the price crossing.
+	at.wg.Add(1)
+	go func() {
+		defer at.wg.Done()
+		ticker := time.NewTicker(stopCheckInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-at.stopCh:
+				return
+			case <-ticker.C:
+				at.checkStops()
+			}
+		}
 	}()
 	return nil
 }

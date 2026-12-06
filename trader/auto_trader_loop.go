@@ -18,6 +18,7 @@ import (
 const (
 	safeModeFailureThreshold = 3
 	safeModeRetryDelay       = 10 * time.Minute
+	stopCheckInterval        = 60 * time.Second
 	maxRecentOrdersInPrompt  = 5
 )
 
@@ -128,7 +129,12 @@ func (at *AutoTrader) runCycle() error {
 }
 
 // checkStops lets the broker trigger SL/TP/liquidation closes and notifies.
+// Serialized so the independent 60s ticker and the cycle-start check can
+// never evaluate (and report) the same trigger twice.
 func (at *AutoTrader) checkStops() {
+	at.stopCheckMu.Lock()
+	defer at.stopCheckMu.Unlock()
+
 	checker, ok := at.trader.(interface {
 		CheckStops() ([]types.ClosedPnLRecord, error)
 	})
