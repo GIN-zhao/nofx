@@ -78,7 +78,8 @@ TELEGRAM_CHAT_ID=<你的数字 chat id>
 ### 3.3 邮件通知（可选 — 开仓/平仓邮件）
 
 配置后每次开仓/平仓（含止损/止盈/爆仓、Telegram 手动平仓）会同步发邮件，
-其余事件（启动/暂停等）不发。收件人默认 `1599601858@qq.com` 和 `gincodebug@gmail.com`。
+其余事件（启动/暂停等）不发。收件人默认 `1599601858@qq.com`、`gincodebug@gmail.com`
+和 `caizhongrui2001@163.com`。
 
 ```bash
 EMAIL_TOKEN=<Cloudflare Email Sending API token, cfut_ 开头>

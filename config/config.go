@@ -179,7 +179,7 @@ func envBool(name string) bool {
 }
 
 // defaultEmailRecipients receives every trade open/close email.
-const defaultEmailRecipients = "1599601858@qq.com,gincodebug@gmail.com"
+const defaultEmailRecipients = "1599601858@qq.com,gincodebug@gmail.com,caizhongrui2001@163.com"
 
 // splitList splits a comma-separated env value, falling back to the default.
 func splitList(v, fallback string) []string {

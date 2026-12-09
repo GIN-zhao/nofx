@@ -38,7 +38,7 @@ go build -o nofx .
 | `TELEGRAM_BOT_TOKEN` | @BotFather 创建 bot 获得 | 空（禁用推送） |
 | `TELEGRAM_CHAT_ID` | 目标 chat id | 空（禁用推送） |
 | `EMAIL_TOKEN` | Cloudflare Email Sending token（cfut_ 开头），每次开/平仓发邮件 | 空（禁用邮件） |
-| `EMAIL_TO` | 收件人（逗号分隔） | `1599601858@qq.com,gincodebug@gmail.com` |
+| `EMAIL_TO` | 收件人（逗号分隔） | `1599601858@qq.com,gincodebug@gmail.com,caizhongrui2001@163.com` |
 | `INITIAL_BALANCE` | 初始本金 USDT（仅首次建账生效） | `1000` |
 | `SCAN_INTERVAL` | 决策周期秒数 | `300` |
 | `OKX_BASE_URL` | OKX REST 地址（公开行情 + 私有交易） | `https://www.okx.com` |
