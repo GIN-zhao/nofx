@@ -108,6 +108,8 @@ func main() {
 			BaseURL:     cfg.OKXBaseURL,
 			Demo:        cfg.OKXDemo,
 			CrossMargin: cfg.OKXCrossMargin,
+			Store:       st,
+			TraderID:    paperTraderID,
 		})
 		if err != nil {
 			logger.Fatalf("❌ Failed to connect OKX account: %v", err)

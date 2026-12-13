@@ -9,6 +9,7 @@ import (
 	"nofx/notify"
 	"nofx/store"
 	"strings"
+	"time"
 )
 
 // ============================================================================
@@ -98,6 +99,23 @@ func telegramTools() []mcp.Tool {
 					"side":       map[string]any{"type": "string", "enum": []string{"long", "short"}, "description": "可选，方向；不填默认该币种的持仓"},
 					"stop_loss":  map[string]any{"type": "number", "description": "新止损价（0 表示不修改）"},
 					"take_profit": map[string]any{"type": "number", "description": "新止盈价（0 表示不修改）"},
+				},
+				"required": []string{"symbol"},
+			},
+		}},
+		{Type: "function", Function: mcp.FunctionDef{
+			Name:        "list_pending_orders",
+			Description: "获取当前未成交的限价挂单列表（币种、方向、挂单价、数量、杠杆、止损止盈、挂单时间）。",
+			Parameters:  objectSchema,
+		}},
+		{Type: "function", Function: mcp.FunctionDef{
+			Name: "cancel_order",
+			Description: "撤销指定币种的限价挂单（GTC 挂单不会自动过期）。用户要求撤单/取消挂单时使用。这是真实执行操作，仅在用户明确表达撤单意图时调用。",
+			Parameters: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"symbol": map[string]any{"type": "string", "description": "挂单币种，如 BTCUSDT"},
+					"side":   map[string]any{"type": "string", "enum": []string{"long", "short"}, "description": "可选，方向；不填默认该币种的挂单"},
 				},
 				"required": []string{"symbol"},
 			},
@@ -219,6 +237,9 @@ func (at *AutoTrader) executeTelegramTool(name, argsJSON string) string {
 	case "get_positions":
 		return at.telegramPositions()
 
+	case "list_pending_orders":
+		return at.toolListPendingOrders()
+
 	case "get_account_status":
 		return at.telegramStatus()
 
@@ -285,6 +306,13 @@ func (at *AutoTrader) executeTelegramTool(name, argsJSON string) string {
 			tp = v
 		}
 		return at.toolAdjustProtection(symbol, strings.ToLower(str("side")), sl, tp)
+
+	case "cancel_order":
+		symbol := str("symbol")
+		if symbol == "" {
+			return "ERROR: symbol 不能为空"
+		}
+		return at.toolCancelLimitOrder(market.Normalize(symbol), strings.ToLower(str("side")))
 
 	default:
 		return "ERROR: 未知工具 " + name
@@ -414,6 +442,47 @@ func (at *AutoTrader) toolAdjustProtection(symbol, side string, stopLoss, takePr
 		fmt.Fprintf(&sb, "\n新止盈: %.4g", takeProfit)
 	}
 	return sb.String()
+}
+
+// toolListPendingOrders renders the resting limit orders for the chat AI.
+func (at *AutoTrader) toolListPendingOrders() string {
+	pending := at.pendingLimitOrders()
+	if len(pending) == 0 {
+		return "当前没有未成交的限价挂单"
+	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "共 %d 笔限价挂单:\n", len(pending))
+	for _, o := range pending {
+		symbol, _ := o["symbol"].(string)
+		side, _ := o["side"].(string)
+		createdAt := int64(safeFloat(o, "createdAt"))
+		age := ""
+		if createdAt > 0 {
+			age = fmt.Sprintf(" | 挂了 %s", roundDuration(time.Since(time.UnixMilli(createdAt)).Round(time.Minute)))
+		}
+		fmt.Fprintf(&sb, "- %s %s LIMIT @ %.4g | 数量 %.4g | %dx | SL %.4g TP %.4g%s\n",
+			symbol, strings.ToUpper(side), safeFloat(o, "limitPrice"), safeFloat(o, "quantity"),
+			int(safeFloat(o, "leverage")), safeFloat(o, "stopLoss"), safeFloat(o, "takeProfit"), age)
+	}
+	return sb.String()
+}
+
+// toolCancelLimitOrder cancels a resting limit order from the chat.
+func (at *AutoTrader) toolCancelLimitOrder(symbol, side string) string {
+	lo := at.limitOrderTrader()
+	if lo == nil {
+		return "ERROR: 当前 broker 不支持限价挂单"
+	}
+	if err := lo.CancelLimitOrder(symbol, side); err != nil {
+		logger.Warnf("⚠️ [Trader %s] telegram cancel_order %s failed: %v", at.id, symbol, err)
+		return "ERROR: 撤单失败: " + err.Error()
+	}
+	logger.Infof("  ✓ Telegram manual cancel: %s %s limit order", symbol, side)
+	scope := strings.ToUpper(side)
+	if scope == "" {
+		scope = "全部方向"
+	}
+	return fmt.Sprintf("✅ 已撤销 %s 的限价挂单（%s）", symbol, scope)
 }
 
 // ============================================================================
@@ -630,6 +699,7 @@ func (at *AutoTrader) telegramAgentSystemPrompt() string {
 	sb.WriteString("- 涉及账户/持仓状态时用 get_account_status / get_positions。\n")
 	sb.WriteString("- 用户要求平仓、提前止损、认错离场时：先 get_positions 确认持仓存在，再用 close_position 执行（市价全平，不受最小持仓时间限制），然后把成交价和盈亏告诉用户。\n")
 	sb.WriteString("- 用户要求收紧/移动止损、调整止盈时用 adjust_protection（多头止损须低于现价，空头止损须高于现价）。\n")
+	sb.WriteString("- 用户询问挂单时用 list_pending_orders；用户要求撤销挂单时先确认挂单存在，再调用 cancel_order（GTC 挂单不会自动过期）。\n")
 	sb.WriteString("- close_position 和 adjust_protection 是真实执行操作：只在用户明确表达该意图时调用；拿不准就先和用户确认，绝不自作主张开仓或平仓。\n")
 	sb.WriteString("- 用户要求修改策略时，先用 get_strategy 查看当前配置，再用 update_strategy 提交部分 patch（未提到的字段保持不变），修改成功后用中文向用户报告具体变更。\n")
 	sb.WriteString("- 工具返回 ERROR 时如实告知用户原因。\n")

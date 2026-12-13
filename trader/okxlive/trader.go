@@ -24,6 +24,7 @@ import (
 	"nofx/logger"
 	"nofx/market"
 	"nofx/security"
+	"nofx/store"
 	"nofx/trader/types"
 )
 
@@ -45,6 +46,8 @@ const (
 	pathAlgoHistory    = "/api/v5/trade/orders-algo-history"
 	pathTicker         = "/api/v5/market/ticker"
 	pathInstruments    = "/api/v5/public/instruments"
+	pathOrdersPending  = "/api/v5/trade/orders-pending"
+	pathCancelOrder    = "/api/v5/trade/cancel-order"
 )
 
 // Config configures the OKX live broker.
@@ -56,6 +59,11 @@ type Config struct {
 	Demo         bool   // OKX demo-trading environment (x-simulated-trading: 1)
 	CrossMargin  bool   // default true
 	HTTPTimeout  time.Duration
+
+	// Store + TraderID persist resting limit-order intent rows so fills
+	// survive restarts. Optional: limit orders are disabled when nil.
+	Store    *store.Store
+	TraderID string
 }
 
 // Broker trades USDT perpetual swaps on OKX.
@@ -70,6 +78,9 @@ type Broker struct {
 	demo         bool
 	crossMargin  bool
 	client       *http.Client
+
+	store        *store.Store // limit-order intent persistence (optional)
+	traderID     string
 
 	instMu       sync.Mutex
 	instruments  map[string]*instrument
@@ -100,6 +111,8 @@ func New(cfg Config) (*Broker, error) {
 		demo:          cfg.Demo,
 		crossMargin:   cfg.CrossMargin,
 		client:        security.SafeHTTPClient(cfg.HTTPTimeout),
+		store:         cfg.Store,
+		traderID:      cfg.TraderID,
 		instruments:   make(map[string]*instrument),
 		posHistSince:  time.Now().Unix(),
 		initiatedLive: make(map[string]int64),
@@ -252,6 +265,7 @@ type instrument struct {
 	LotSz    float64 `json:"-"` // contract quantity step
 	MinSz    float64 `json:"-"` // minimum contracts
 	MaxMktSz float64 `json:"-"` // max market order contracts
+	TickSz   float64 `json:"-"` // price tick
 }
 
 func (b *Broker) getInstrument(symbol string) (*instrument, error) {
@@ -270,6 +284,7 @@ func (b *Broker) getInstrument(symbol string) (*instrument, error) {
 		LotSz    string `json:"lotSz"`
 		MinSz    string `json:"minSz"`
 		MaxMktSz string `json:"maxMktSz"`
+		TickSz   string `json:"tickSz"`
 		State    string `json:"state"`
 	}
 	path := fmt.Sprintf("%s?instType=SWAP&instId=%s", pathInstruments, instID)
@@ -289,6 +304,7 @@ func (b *Broker) getInstrument(symbol string) (*instrument, error) {
 		LotSz:     parseFloat(rows[0].LotSz),
 		MinSz:     parseFloat(rows[0].MinSz),
 		MaxMktSz:  parseFloat(rows[0].MaxMktSz),
+		TickSz:    parseFloat(rows[0].TickSz),
 	}
 	if inst.CtVal <= 0 || inst.LotSz <= 0 || inst.MinSz <= 0 {
 		return nil, fmt.Errorf("合约 %s 参数异常: ctVal=%s lotSz=%s minSz=%s", instID, rows[0].CtVal, rows[0].LotSz, rows[0].MinSz)

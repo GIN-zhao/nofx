@@ -125,6 +125,7 @@ func (at *AutoTrader) Start() error {
 				return
 			case <-ticker.C:
 				at.checkStops()
+				at.checkLimitFills()
 			}
 		}
 	}()

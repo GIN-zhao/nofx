@@ -41,6 +41,10 @@ func (at *AutoTrader) executeDecisionWithRecord(decision *kernel.Decision) error
 		return at.executeClose(decision, "long")
 	case "close_short":
 		return at.executeClose(decision, "short")
+	case "cancel_long":
+		return at.executeCancelLimit(decision, "long")
+	case "cancel_short":
+		return at.executeCancelLimit(decision, "short")
 	default:
 		return fmt.Errorf("unknown action: %s", decision.Action)
 	}
@@ -48,6 +52,11 @@ func (at *AutoTrader) executeDecisionWithRecord(decision *kernel.Decision) error
 
 func (at *AutoTrader) executeOpen(decision *kernel.Decision, side string) error {
 	logger.Infof("  📈 Open %s: %s", side, decision.Symbol)
+
+	// Limit entries rest at structure instead of filling immediately.
+	if strings.EqualFold(strings.TrimSpace(decision.OrderType), "limit") {
+		return at.executeOpenLimit(decision, side)
+	}
 
 	if at.OpensPaused() {
 		return fmt.Errorf("opening new positions is paused (/resume to re-enable)")
@@ -57,7 +66,8 @@ func (at *AutoTrader) executeOpen(decision *kernel.Decision, side string) error 
 	if err != nil {
 		return fmt.Errorf("failed to get positions: %w", err)
 	}
-	if err := at.enforceMaxPositions(len(positions)); err != nil {
+	pendingCount := len(at.pendingLimitOrders())
+	if err := at.enforceMaxPositions(len(positions) + pendingCount); err != nil {
 		return err
 	}
 	for _, pos := range positions {

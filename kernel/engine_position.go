@@ -3,6 +3,7 @@ package kernel
 import (
 	"fmt"
 	"nofx/logger"
+	"strings"
 )
 
 // ============================================================================
@@ -24,12 +25,14 @@ func validateDecision(d *Decision, accountEquity float64, btcEthLeverage, altcoi
 
 func validateDecisionForMode(d *Decision, accountEquity float64, btcEthLeverage, altcoinLeverage int, btcEthPosRatio, altcoinPosRatio float64) error {
 	validActions := map[string]bool{
-		"open_long":   true,
-		"open_short":  true,
-		"close_long":  true,
-		"close_short": true,
-		"hold":        true,
-		"wait":        true,
+		"open_long":    true,
+		"open_short":   true,
+		"close_long":   true,
+		"close_short":  true,
+		"cancel_long":  true, // cancel a resting limit order
+		"cancel_short": true,
+		"hold":         true,
+		"wait":         true,
 	}
 
 	if !validActions[d.Action] {
@@ -37,6 +40,24 @@ func validateDecisionForMode(d *Decision, accountEquity float64, btcEthLeverage,
 	}
 
 	if d.Action == "open_long" || d.Action == "open_short" {
+		// Order type normalization: "" and "market" both mean immediate
+		// market fill; "limit" requires a limit_price. Unknown values are a
+		// hard error — never silently downgrade to market.
+		switch strings.ToLower(strings.TrimSpace(d.OrderType)) {
+		case "", "market":
+			d.OrderType = "market"
+			if d.LimitPrice > 0 {
+				return fmt.Errorf("%s: limit_price is only valid with order_type=limit", d.Symbol)
+			}
+		case "limit":
+			d.OrderType = "limit"
+			if d.LimitPrice <= 0 {
+				return fmt.Errorf("%s: order_type=limit requires limit_price > 0", d.Symbol)
+			}
+		default:
+			return fmt.Errorf("%s: unknown order_type %q (expected market or limit)", d.Symbol, d.OrderType)
+		}
+
 		// Asset tiering for validation:
 		//   - BTC/ETH crypto perps use the BTC/ETH tier (typically 5x equity).
 		//   - Everything else is altcoin (1x equity by default).
@@ -89,25 +110,32 @@ func validateDecisionForMode(d *Decision, accountEquity float64, btcEthLeverage,
 			return fmt.Errorf("stop loss and take profit must be greater than 0")
 		}
 
-		if d.Action == "open_long" {
-			if d.StopLoss >= d.TakeProfit {
-				return fmt.Errorf("for long positions, stop loss price must be less than take profit price")
-			}
-		} else {
-			if d.StopLoss <= d.TakeProfit {
-				return fmt.Errorf("for short positions, stop loss price must be greater than take profit price")
+		// Entry reference for ordering checks and R:R: the actual limit
+		// price for resting orders, otherwise the synthetic market entry.
+		isLong := d.Action == "open_long"
+		entryPrice := d.LimitPrice
+		if d.OrderType != "limit" {
+			if isLong {
+				entryPrice = d.StopLoss + (d.TakeProfit-d.StopLoss)*0.2
+			} else {
+				entryPrice = d.StopLoss - (d.StopLoss-d.TakeProfit)*0.2
 			}
 		}
 
-		var entryPrice float64
-		if d.Action == "open_long" {
-			entryPrice = d.StopLoss + (d.TakeProfit-d.StopLoss)*0.2
+		if isLong {
+			if !(d.StopLoss < entryPrice && entryPrice < d.TakeProfit) {
+				return fmt.Errorf("for long positions, ordering must be stop loss < entry < take profit (SL %.2f, entry %.2f, TP %.2f)",
+					d.StopLoss, entryPrice, d.TakeProfit)
+			}
 		} else {
-			entryPrice = d.StopLoss - (d.StopLoss-d.TakeProfit)*0.2
+			if !(d.TakeProfit < entryPrice && entryPrice < d.StopLoss) {
+				return fmt.Errorf("for short positions, ordering must be take profit < entry < stop loss (TP %.2f, entry %.2f, SL %.2f)",
+					d.TakeProfit, entryPrice, d.StopLoss)
+			}
 		}
 
 		var riskPercent, rewardPercent, riskRewardRatio float64
-		if d.Action == "open_long" {
+		if isLong {
 			riskPercent = (entryPrice - d.StopLoss) / entryPrice * 100
 			rewardPercent = (d.TakeProfit - entryPrice) / entryPrice * 100
 			if riskPercent > 0 {
@@ -122,10 +150,11 @@ func validateDecisionForMode(d *Decision, accountEquity float64, btcEthLeverage,
 		}
 
 		if riskRewardRatio < 3.0 {
-			return fmt.Errorf("risk/reward ratio too low (%.2f:1), must be ≥3.0:1 [risk: %.2f%% reward: %.2f%%] [stop loss: %.2f take profit: %.2f]",
-				riskRewardRatio, riskPercent, rewardPercent, d.StopLoss, d.TakeProfit)
+			return fmt.Errorf("risk/reward ratio too low (%.2f:1), must be ≥3.0:1 [risk: %.2f%% reward: %.2f%%] [entry: %.2f stop loss: %.2f take profit: %.2f]",
+				riskRewardRatio, riskPercent, rewardPercent, entryPrice, d.StopLoss, d.TakeProfit)
 		}
 	}
 
+	// Cancel actions only need a symbol; any stray opening fields are ignored.
 	return nil
 }

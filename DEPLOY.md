@@ -157,6 +157,7 @@ NO_PROXY=open.bigmodel.cn         # 这些域名直连，不走代理（支持�
 - 改策略：「把最低信心度改成 70」「候选加 DOGE，最大持仓改 5」（立即持久化并在下个周期生效）
 - **执行交易**：「平掉 BTC」「ETH 方向错了，止损离场」「把 BTC 止损上移到 78000」
   ——真实成交并推送记录，只有配置的 chat 能触发
+- **挂单管理**：「现在有哪些挂单」「撤掉 SOL 的限价单」（查询/撤销 GTC 限价挂单）
 
 ## 5. 进程管理
 
@@ -213,8 +214,12 @@ kill <旧pid> && wait            # 优雅退出
 mv nofx-new nofx && nohup ./nofx > nofx.log 2>&1 &
 ```
 
-重启后自动恢复：账本、SL/TP、策略配置（SQLite）全部延续；Telegram 未处理的消息
-会在服务端保留 24 小时，重启后自动补收。
+重启后自动恢复：账本、SL/TP、未成交限价挂单、策略配置（SQLite）全部延续；
+Telegram 未处理的消息会在服务端保留 24 小时，重启后自动补收。
+
+> Postgres 部署注意：限价挂单功能给 `trader_orders` 新增了 `take_profit_price`
+> 列（`DOUBLE PRECISION DEFAULT 0`），启动时自动 `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`
+> 迁移，无需手工操作；SQLite 由 GORM AutoMigrate 处理。
 
 ## 7. 常见问题
 
