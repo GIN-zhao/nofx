@@ -84,7 +84,7 @@ func TestLeverageFallback(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Use default position value ratios for testing (10x for BTC/ETH, 1.5x for altcoins)
-			err := validateDecision(&tt.decision, tt.accountEquity, tt.btcEthLeverage, tt.altcoinLeverage, 10.0, 1.5)
+			err := validateDecision(&tt.decision, tt.accountEquity, tt.btcEthLeverage, tt.altcoinLeverage, 10.0, 1.5, 3.0)
 
 			// Check error status
 			if (err != nil) != tt.wantError {
@@ -110,7 +110,7 @@ func TestFixedExitDecisionStillRequiresTakeProfit(t *testing.T) {
 		TakeProfit:      0,
 	}
 
-	if err := validateDecision(&decision, 30, 10, 10, 10.0, 10.0); err == nil {
+	if err := validateDecision(&decision, 30, 10, 10, 10.0, 10.0, 3.0); err == nil {
 		t.Fatal("ordinary fixed-exit strategy should still reject zero take profit")
 	}
 }
@@ -222,7 +222,7 @@ func TestLimitOrderValidation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			d := tt.decision
-			err := validateDecision(&d, 1000, 10, 5, 10.0, 1.5)
+			err := validateDecision(&d, 1000, 10, 5, 10.0, 1.5, 3.0)
 			if (err != nil) != tt.wantError {
 				t.Errorf("validateDecision() error = %v, wantError %v", err, tt.wantError)
 			}
@@ -230,5 +230,21 @@ func TestLimitOrderValidation(t *testing.T) {
 				t.Errorf("empty order_type not normalized to market, got %q", d.OrderType)
 			}
 		})
+	}
+}
+
+// TestRiskRewardThresholdFromConfig verifies the open-validation R:R floor
+// follows the configured min_risk_reward_ratio — the prompt advertises the
+// config value, so the validator must enforce the same number.
+func TestRiskRewardThresholdFromConfig(t *testing.T) {
+	d := Decision{
+		Symbol: "SOLUSDT", Action: "open_long", OrderType: "limit", LimitPrice: 100,
+		Leverage: 5, PositionSizeUSD: 200, StopLoss: 98, TakeProfit: 104, // R:R exactly 2.0
+	}
+	if err := validateDecision(&d, 1000, 10, 5, 10.0, 1.5, 3.0); err == nil {
+		t.Fatal("R:R 2.0 must be rejected when min_risk_reward_ratio is 3.0")
+	}
+	if err := validateDecision(&d, 1000, 10, 5, 10.0, 1.5, 2.0); err != nil {
+		t.Fatalf("R:R 2.0 must pass with min_risk_reward_ratio 2.0: %v", err)
 	}
 }
