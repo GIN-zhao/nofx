@@ -97,6 +97,7 @@ token 不填则邮件通知关闭。发信走 `PROXY_URL` 代理规则（api.clo
 | `DB_PATH` | SQLite 账本路径 | `data/data.db` |
 | `INITIAL_BALANCE` | 初始本金 USDT（仅首次建账生效，之后改它不影响已有账本） | `1000` |
 | `SCAN_INTERVAL` | 决策周期秒数（最小 30） | `300` |
+| `STOP_CHECK_INTERVAL` | 止损/止盈/挂单成交检查间隔秒数（5-60） | `10` |
 | `OKX_BASE_URL` | OKX 公开 REST 地址 | `https://www.okx.com` |
 
 ### 3.5 OKX 实盘 / demo 交易（可选，默认关闭）
@@ -157,6 +158,8 @@ NO_PROXY=open.bigmodel.cn         # 这些域名直连，不走代理（支持�
 - 改策略：「把最低信心度改成 70」「候选加 DOGE，最大持仓改 5」（立即持久化并在下个周期生效）
 - **执行交易**：「平掉 BTC」「ETH 方向错了，止损离场」「把 BTC 止损上移到 78000」
   ——真实成交并推送记录，只有配置的 chat 能触发
+- **移动保护单**：手动「把 BTC 止损上移到 78000」与 AI 每周期的 `adjust_long`/`adjust_short`
+  决策走同一执行路径（SL/TP 不设死，AI 每周期自动追踪）
 - **挂单管理**：「现在有哪些挂单」「撤掉 SOL 的限价单」（查询/撤销 GTC 限价挂单）
 
 ## 5. 进程管理

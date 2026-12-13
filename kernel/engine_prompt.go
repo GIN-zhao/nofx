@@ -232,15 +232,19 @@ func writeOutputFormat(sb *strings.Builder, accountEquity, btcEthPosValueRatio f
 			riskControl.BTCETHMaxLeverage, examplePositionSize))
 		sb.WriteString("  {\"symbol\": \"ETHUSDT\", \"action\": \"close_long\"},\n")
 		sb.WriteString("  {\"symbol\": \"SOLUSDT\", \"action\": \"open_long\", \"order_type\": \"limit\", \"limit_price\": 138.50, \"leverage\": 5, \"position_size_usd\": 200, \"stop_loss\": 132.00, \"take_profit\": 158.00, \"confidence\": 80, \"risk_usd\": 100},\n")
+		sb.WriteString("  {\"symbol\": \"SOLUSDT\", \"action\": \"adjust_long\", \"stop_loss\": 135.00, \"reasoning\": \"pullback held the 1h EMA; trail stop under it\"},\n")
 		sb.WriteString("  {\"symbol\": \"SOLUSDT\", \"action\": \"cancel_long\"}\n")
 	}
 	sb.WriteString("]\n```\n")
 	sb.WriteString("</decision>\n\n")
 
 	sb.WriteString("## Field Description\n\n")
-	sb.WriteString("- `action`: open_long | open_short | close_long | close_short | cancel_long | cancel_short | hold | wait\n")
+	sb.WriteString("- `action`: open_long | open_short | close_long | close_short | cancel_long | cancel_short | adjust_long | adjust_short | hold | wait\n")
 	sb.WriteString(fmt.Sprintf("- `confidence`: 0-100 (opening recommended ≥ %d)\n", riskControl.MinConfidence))
 	sb.WriteString("- Required when opening: leverage, position_size_usd, stop_loss, take_profit, confidence, risk_usd\n")
+	sb.WriteString("- `adjust_long` / `adjust_short`: move the SL/TP of an EXISTING position (side selects the position). Provide stop_loss and/or take_profit; a leg left at 0/omitted keeps its current value. Rules:\n")
+	sb.WriteString("  - long: stop_loss < current price < take_profit; short mirrored. At least one leg > 0\n")
+	sb.WriteString("  - Re-evaluate EVERY open position's protection every cycle: trail the stop to structure (swing lows/highs, EMAs) as the trend confirms, move to breakeven after a strong push, extend or pull in the target as momentum shifts. Loosening a stop to give volatility room is allowed when justified — protection is NOT set-and-forget\n")
 	sb.WriteString("- `order_type`: \"market\" (default, omitted or empty) or \"limit\"\n")
 	sb.WriteString("- `limit_price`: required when order_type=\"limit\". Places a resting maker order (GTC — never expires):\n")
 	sb.WriteString("  - open_long limit: limit_price must be BELOW current price (buy the dip at structure — EMA retest, prior swing low, BOLL lower band)\n")
@@ -474,10 +478,23 @@ func (e *StrategyEngine) formatPositionInfo(index int, pos PositionInfo, ctx *Co
 		positionValue = -positionValue
 	}
 
-	sb.WriteString(fmt.Sprintf("%d. %s %s | Entry %.4f Current %.4f | Qty %.4f | Position Value %.2f USDT | PnL%+.2f%% | PnL Amount%+.2f USDT | Peak PnL%.2f%% | Leverage %dx | Margin %.0f | Liq Price %.4f%s\n\n",
+	protection := " | SL none | TP none"
+	if pos.StopLoss > 0 || pos.TakeProfit > 0 {
+		sl := "none"
+		if pos.StopLoss > 0 {
+			sl = fmt.Sprintf("%.4f", pos.StopLoss)
+		}
+		tp := "none"
+		if pos.TakeProfit > 0 {
+			tp = fmt.Sprintf("%.4f", pos.TakeProfit)
+		}
+		protection = fmt.Sprintf(" | SL %s | TP %s", sl, tp)
+	}
+
+	sb.WriteString(fmt.Sprintf("%d. %s %s | Entry %.4f Current %.4f | Qty %.4f | Position Value %.2f USDT | PnL%+.2f%% | PnL Amount%+.2f USDT | Peak PnL%.2f%% | Leverage %dx | Margin %.0f | Liq Price %.4f%s%s\n\n",
 		index, pos.Symbol, strings.ToUpper(pos.Side),
 		pos.EntryPrice, pos.MarkPrice, pos.Quantity, positionValue, pos.UnrealizedPnLPct, pos.UnrealizedPnL, pos.PeakPnLPct,
-		pos.Leverage, pos.MarginUsed, pos.LiquidationPrice, holdingDuration))
+		pos.Leverage, pos.MarginUsed, pos.LiquidationPrice, protection, holdingDuration))
 
 	if marketData, ok := ctx.MarketDataMap[pos.Symbol]; ok {
 		sb.WriteString(e.formatMarketData(marketData))

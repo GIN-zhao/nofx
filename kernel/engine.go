@@ -23,6 +23,9 @@ type PositionInfo struct {
 	UnrealizedPnL    float64 `json:"unrealized_pnl"`
 	UnrealizedPnLPct float64 `json:"unrealized_pnl_pct"`
 	PeakPnLPct       float64 `json:"peak_pnl_pct"` // Historical peak profit percentage
+	StopLoss         float64 `json:"stop_loss"`    // current stop-loss price (0 = none)
+	TakeProfit       float64 `json:"take_profit"`  // current take-profit price (0 = none)
+	EntryTime        int64   `json:"entry_time"`   // position open timestamp (milliseconds)
 	LiquidationPrice float64 `json:"liquidation_price"`
 	MarginUsed       float64 `json:"margin_used"`
 	UpdateTime       int64   `json:"update_time"` // Position update timestamp (milliseconds)

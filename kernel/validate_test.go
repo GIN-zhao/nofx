@@ -186,6 +186,31 @@ func TestLimitOrderValidation(t *testing.T) {
 			wantError: false,
 		},
 		{
+			name:      "adjust_long single leg passes",
+			decision:  Decision{Symbol: "SOLUSDT", Action: "adjust_long", StopLoss: 95},
+			wantError: false,
+		},
+		{
+			name:      "adjust_short both legs pass",
+			decision:  Decision{Symbol: "SOLUSDT", Action: "adjust_short", StopLoss: 210, TakeProfit: 170},
+			wantError: false,
+		},
+		{
+			name:      "adjust with both legs zero errors",
+			decision:  Decision{Symbol: "SOLUSDT", Action: "adjust_long"},
+			wantError: true,
+		},
+		{
+			name:      "adjust_long with SL >= TP errors",
+			decision:  Decision{Symbol: "SOLUSDT", Action: "adjust_long", StopLoss: 120, TakeProfit: 110},
+			wantError: true,
+		},
+		{
+			name:      "adjust_short with TP >= SL errors",
+			decision:  Decision{Symbol: "SOLUSDT", Action: "adjust_short", StopLoss: 170, TakeProfit: 210},
+			wantError: true,
+		},
+		{
 			name: "backward compat: open without order_type is market",
 			decision: Decision{
 				Symbol: "SOLUSDT", Action: "open_long",

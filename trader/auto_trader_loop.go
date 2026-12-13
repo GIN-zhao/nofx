@@ -18,7 +18,7 @@ import (
 const (
 	safeModeFailureThreshold = 3
 	safeModeRetryDelay       = 10 * time.Minute
-	stopCheckInterval        = 60 * time.Second
+	defaultStopCheckInterval = 10 * time.Second
 	maxRecentOrdersInPrompt  = 5
 )
 
@@ -185,6 +185,7 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 		CallCount:      at.callCount,
 	}
 
+	alivePeaks := make(map[string]bool, len(positions))
 	for _, pos := range positions {
 		symbol, _ := pos["symbol"].(string)
 		side, _ := pos["side"].(string)
@@ -204,6 +205,14 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 			pnlPct = pnl / margin * 100
 		}
 
+		entryTime := int64(safeFloat(pos, "createdTime"))
+		if entryTime <= 0 {
+			entryTime = now
+		}
+
+		posKey := peakKey(symbol, side)
+		alivePeaks[posKey] = true
+
 		ctx.Positions = append(ctx.Positions, kernel.PositionInfo{
 			Symbol:           market.Normalize(symbol),
 			Side:             side,
@@ -213,11 +222,24 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 			Leverage:         leverage,
 			UnrealizedPnL:    pnl,
 			UnrealizedPnLPct: pnlPct,
+			PeakPnLPct:       at.recordPeakPnLPct(posKey, pnlPct),
+			StopLoss:         safeFloat(pos, "stopLoss"),
+			TakeProfit:       safeFloat(pos, "takeProfit"),
+			EntryTime:        entryTime,
 			LiquidationPrice: safeFloat(pos, "liquidationPrice"),
 			MarginUsed:       margin,
-			UpdateTime:       now,
+			UpdateTime:       entryTime,
 		})
 	}
+
+	// Drop peak entries for positions that have since closed.
+	at.peakPnLMu.Lock()
+	for key := range at.peakPnL {
+		if !alivePeaks[key] {
+			delete(at.peakPnL, key)
+		}
+	}
+	at.peakPnLMu.Unlock()
 
 	// Resting limit orders — the AI re-evaluates them each cycle.
 	for _, o := range at.pendingLimitOrders() {
@@ -422,7 +444,7 @@ func sortDecisionsByPriority(decisions []kernel.Decision) {
 		switch action {
 		case "close_long", "close_short":
 			return 0
-		case "cancel_long", "cancel_short":
+		case "cancel_long", "cancel_short", "adjust_long", "adjust_short":
 			return 1
 		case "open_long", "open_short":
 			return 2

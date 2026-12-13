@@ -194,7 +194,7 @@ func (b *Broker) GetPositions() ([]map[string]interface{}, error) {
 			"marginUsed":       margin,
 			"stopLoss":         pos.StopLoss,
 			"takeProfit":       pos.TakeProfit,
-			"createdTime":      int64(0),
+			"createdTime":      pos.EntryTime,
 		})
 	}
 	return result, nil

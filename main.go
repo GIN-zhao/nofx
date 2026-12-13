@@ -138,13 +138,14 @@ func main() {
 	}
 
 	autoTrader := trader.NewAutoTrader(trader.Config{
-		TraderID:     paperTraderID,
-		Store:        st,
-		Strategy:     &strategy,
-		ScanInterval: time.Duration(cfg.ScanInterval) * time.Second,
-		Notifier:     notifier,
-		Emailer:      emailer,
-		AIClient:     aiClient,
+		TraderID:          paperTraderID,
+		Store:             st,
+		Strategy:          &strategy,
+		ScanInterval:      time.Duration(cfg.ScanInterval) * time.Second,
+		StopCheckInterval: time.Duration(cfg.StopCheckInterval) * time.Second,
+		Notifier:          notifier,
+		Emailer:           emailer,
+		AIClient:          aiClient,
 	}, broker)
 	if err := autoTrader.Start(); err != nil {
 		logger.Fatalf("❌ Failed to start auto trader: %v", err)

@@ -35,8 +35,9 @@ type Config struct {
 	EmailTo        []string
 
 	// Paper trading
-	InitialBalance float64 // simulated account principal (USDT)
-	ScanInterval   int     // seconds between trading cycles
+	InitialBalance    float64 // simulated account principal (USDT)
+	ScanInterval      int     // seconds between trading cycles
+	StopCheckInterval int     // seconds between SL/TP/limit-fill checks (5-60, default 10)
 
 	// Market data
 	OKXBaseURL string // OKX public REST base URL
@@ -127,6 +128,19 @@ func initConfig() error {
 		if n, err := strconv.Atoi(v); err == nil && n >= 30 {
 			cfg.ScanInterval = n
 		}
+	}
+	// Independent SL/TP/limit-fill check cadence (default 10s, clamped 5-60)
+	cfg.StopCheckInterval = 10
+	if v := os.Getenv("STOP_CHECK_INTERVAL"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			cfg.StopCheckInterval = n
+		}
+	}
+	if cfg.StopCheckInterval < 5 {
+		cfg.StopCheckInterval = 5
+	}
+	if cfg.StopCheckInterval > 60 {
+		cfg.StopCheckInterval = 60
 	}
 
 	if v := os.Getenv("OKX_BASE_URL"); v != "" {

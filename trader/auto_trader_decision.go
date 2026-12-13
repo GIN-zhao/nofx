@@ -45,6 +45,10 @@ func (at *AutoTrader) executeDecisionWithRecord(decision *kernel.Decision) error
 		return at.executeCancelLimit(decision, "long")
 	case "cancel_short":
 		return at.executeCancelLimit(decision, "short")
+	case "adjust_long":
+		return at.executeAdjustProtection(decision, "long")
+	case "adjust_short":
+		return at.executeAdjustProtection(decision, "short")
 	default:
 		return fmt.Errorf("unknown action: %s", decision.Action)
 	}

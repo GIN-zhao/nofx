@@ -31,12 +31,35 @@ func validateDecisionForMode(d *Decision, accountEquity float64, btcEthLeverage,
 		"close_short":  true,
 		"cancel_long":  true, // cancel a resting limit order
 		"cancel_short": true,
+		"adjust_long":  true, // move SL/TP on an open long position
+		"adjust_short": true,
 		"hold":         true,
 		"wait":         true,
 	}
 
 	if !validActions[d.Action] {
 		return fmt.Errorf("invalid action: %s", d.Action)
+	}
+
+	// Protection adjustments only need a symbol plus the new SL/TP values.
+	// Side-of-price validation needs live market data and happens at
+	// execution time; here we enforce structure: at least one leg set, and
+	// sensible ordering when both are.
+	if d.Action == "adjust_long" || d.Action == "adjust_short" {
+		if d.StopLoss <= 0 && d.TakeProfit <= 0 {
+			return fmt.Errorf("%s: %s requires stop_loss and/or take_profit > 0", d.Symbol, d.Action)
+		}
+		if d.StopLoss > 0 && d.TakeProfit > 0 {
+			if d.Action == "adjust_long" && d.StopLoss >= d.TakeProfit {
+				return fmt.Errorf("%s: adjust_long requires stop_loss %.2f < take_profit %.2f", d.Symbol, d.StopLoss, d.TakeProfit)
+			}
+			if d.Action == "adjust_short" && d.TakeProfit >= d.StopLoss {
+				return fmt.Errorf("%s: adjust_short requires take_profit %.2f < stop_loss %.2f", d.Symbol, d.TakeProfit, d.StopLoss)
+			}
+		}
+		if d.LimitPrice > 0 {
+			return fmt.Errorf("%s: limit_price is not valid with %s", d.Symbol, d.Action)
+		}
 	}
 
 	if d.Action == "open_long" || d.Action == "open_short" {

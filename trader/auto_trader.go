@@ -36,13 +36,14 @@ func (at *AutoTrader) OpensPaused() bool {
 
 // Config auto trader configuration.
 type Config struct {
-	TraderID     string
-	Store        *store.Store
-	Strategy     *store.StrategyConfig
-	ScanInterval time.Duration
-	Notifier     Notifier
-	Emailer      *notify.Email // trade emails (open/close only); nil disables
-	AIClient     mcp.AIClient
+	TraderID          string
+	Store             *store.Store
+	Strategy          *store.StrategyConfig
+	ScanInterval      time.Duration
+	StopCheckInterval time.Duration // SL/TP/limit-fill check cadence (default 10s)
+	Notifier          Notifier
+	Emailer           *notify.Email // trade emails (open/close only); nil disables
+	AIClient          mcp.AIClient
 }
 
 // AutoTrader runs the AI decision loop against a broker (paper).
@@ -53,9 +54,10 @@ type AutoTrader struct {
 	aiClient     mcp.AIClient
 	engineMu     sync.RWMutex // guards engine (hot-swapped by Telegram /strategy updates)
 	engine       *kernel.StrategyEngine
-	notifier     Notifier
-	emailer      *notify.Email
-	scanInterval time.Duration
+	notifier          Notifier
+	emailer           *notify.Email
+	scanInterval      time.Duration
+	stopCheckInterval time.Duration // SL/TP/limit-fill checker cadence (Start ticker)
 
 	startTime time.Time
 	callCount int
@@ -65,6 +67,9 @@ type AutoTrader struct {
 	opensPaused   bool // set via Telegram /pause; existing positions still managed
 
 	stopCheckMu sync.Mutex // serializes checkStops (cycle start + independent ticker)
+
+	peakPnLMu sync.RWMutex
+	peakPnL   map[string]float64 // "symbol|side" -> peak unrealized PnL %% ever seen (AI trailing context)
 
 	runtimeHealthMu     sync.RWMutex
 	safeMode            bool
@@ -80,17 +85,22 @@ func NewAutoTrader(cfg Config, trader types.Trader) *AutoTrader {
 	if cfg.ScanInterval <= 0 {
 		cfg.ScanInterval = 5 * time.Minute
 	}
+	if cfg.StopCheckInterval <= 0 {
+		cfg.StopCheckInterval = defaultStopCheckInterval
+	}
 	engine := kernel.NewStrategyEngine(cfg.Strategy)
 	return &AutoTrader{
-		id:           cfg.TraderID,
-		store:        cfg.Store,
-		trader:       trader,
-		aiClient:     cfg.AIClient,
-		engine:       engine,
-		notifier:     cfg.Notifier,
-		emailer:      cfg.Emailer,
-		scanInterval: cfg.ScanInterval,
-		stopCh:       make(chan struct{}),
+		id:                cfg.TraderID,
+		store:             cfg.Store,
+		trader:            trader,
+		aiClient:          cfg.AIClient,
+		engine:            engine,
+		notifier:          cfg.Notifier,
+		emailer:           cfg.Emailer,
+		scanInterval:      cfg.ScanInterval,
+		stopCheckInterval: cfg.StopCheckInterval,
+		peakPnL:           make(map[string]float64),
+		stopCh:            make(chan struct{}),
 	}
 }
 
@@ -112,12 +122,13 @@ func (at *AutoTrader) Start() error {
 	}()
 
 	// Independent SL/TP/liquidation checker — runs every stopCheckInterval
-	// instead of waiting for the (much longer) AI decision cycle, so triggered
-	// stops close and notify within a minute of the price crossing.
+	// (default 10s) instead of waiting for the (much longer) AI decision
+	// cycle, so triggered stops close and notify seconds after the price
+	// crossing.
 	at.wg.Add(1)
 	go func() {
 		defer at.wg.Done()
-		ticker := time.NewTicker(stopCheckInterval)
+		ticker := time.NewTicker(at.stopCheckInterval)
 		defer ticker.Stop()
 		for {
 			select {
@@ -199,6 +210,24 @@ func (at *AutoTrader) UpdateStrategy(cfg *store.StrategyConfig) {
 	logger.Infof("🔄 [Trader %s] strategy updated: coins=%v timeframes=%v maxPositions=%d minConfidence=%d minPositionSize=%.1f",
 		at.id, k.CoinSource.StaticCoins, k.Indicators.Klines.SelectedTimeframes,
 		k.RiskControl.MaxPositions, k.RiskControl.MinConfidence, k.RiskControl.MinPositionSize)
+}
+
+// peakKey is the peak-PnL table key for a position ("BTCUSDT|long").
+func peakKey(symbol, side string) string {
+	return strings.ToLower(strings.TrimSpace(symbol)) + "|" + strings.ToLower(strings.TrimSpace(side))
+}
+
+// recordPeakPnLPct updates and returns the peak (margin-based) unrealized-PnL
+// percentage ever observed for a position, so the AI can see how much profit
+// has been given back since the high-water mark. In-memory only: restarts
+// reset the baseline to the current PnL.
+func (at *AutoTrader) recordPeakPnLPct(posKey string, pnlPct float64) float64 {
+	at.peakPnLMu.Lock()
+	defer at.peakPnLMu.Unlock()
+	if cur, ok := at.peakPnL[posKey]; !ok || pnlPct > cur {
+		at.peakPnL[posKey] = pnlPct
+	}
+	return at.peakPnL[posKey]
 }
 
 // staticCoins returns the configured static candidate coins.

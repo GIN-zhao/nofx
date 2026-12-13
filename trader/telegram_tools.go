@@ -403,22 +403,8 @@ func (at *AutoTrader) toolAdjustProtection(symbol, side string, stopLoss, takePr
 	if err != nil {
 		return "ERROR: 获取现价失败: " + err.Error()
 	}
-	isLong := strings.EqualFold(posSide, "LONG")
-	if stopLoss > 0 {
-		if isLong && stopLoss >= price {
-			return fmt.Sprintf("ERROR: 多头止损 %.4g 必须低于现价 %.4g", stopLoss, price)
-		}
-		if !isLong && stopLoss <= price {
-			return fmt.Sprintf("ERROR: 空头止损 %.4g 必须高于现价 %.4g", stopLoss, price)
-		}
-	}
-	if takeProfit > 0 {
-		if isLong && takeProfit <= price {
-			return fmt.Sprintf("ERROR: 多头止盈 %.4g 必须高于现价 %.4g", takeProfit, price)
-		}
-		if !isLong && takeProfit >= price {
-			return fmt.Sprintf("ERROR: 空头止盈 %.4g 必须低于现价 %.4g", takeProfit, price)
-		}
+	if err := validateProtectionSides(strings.EqualFold(posSide, "LONG"), price, stopLoss, takeProfit); err != nil {
+		return "ERROR: " + err.Error()
 	}
 
 	if stopLoss > 0 {
