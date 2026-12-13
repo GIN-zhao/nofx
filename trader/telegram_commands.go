@@ -195,49 +195,49 @@ func (at *AutoTrader) telegramAIChat(from, question string) string {
 // telegramChatContext builds the system prompt describing the current state.
 func (at *AutoTrader) telegramChatContext() string {
 	var sb strings.Builder
-	sb.WriteString("你是一个模拟盘合约交易助手（OKX 行情 + AI 决策），用简洁的中文回答用户关于交易状态、市场和策略的问题。")
-	sb.WriteString("模拟盘不涉及真实资金。以下是最新的账户状态：\n\n")
+	sb.WriteString("You are the assistant of a paper contract-trading bot (OKX market data + AI decisions). Answer the user's questions about trading state, market, and strategy in concise Simplified Chinese.")
+	sb.WriteString("Paper trading involves no real money. Latest account state:\n\n")
 
 	balance, err := at.trader.GetBalance()
 	if err == nil {
-		sb.WriteString(fmt.Sprintf("权益 %.2f USDT，可用 %.2f，浮动盈亏 %.2f，初始本金 %.2f\n",
+		sb.WriteString(fmt.Sprintf("Equity %.2f USDT, available %.2f, unrealized PnL %.2f, initial capital %.2f\n",
 			safeFloat(balance, "totalEquity"), safeFloat(balance, "availableBalance"),
 			safeFloat(balance, "totalUnrealizedProfit"), at.initialBalance()))
 	}
 
 	if positions, err := at.trader.GetPositions(); err == nil && len(positions) > 0 {
-		sb.WriteString("当前持仓:\n")
+		sb.WriteString("Open positions:\n")
 		for _, pos := range positions {
 			symbol, _ := pos["symbol"].(string)
 			side, _ := pos["side"].(string)
-			sb.WriteString(fmt.Sprintf("- %s %s %dx, 开仓价 %.4g, 现价 %.4g, 浮动 %.2f USDT\n",
+			sb.WriteString(fmt.Sprintf("- %s %s %dx, entry %.4g, mark %.4g, unrealized %.2f USDT\n",
 				symbol, side, int(safeFloat(pos, "leverage")),
 				safeFloat(pos, "entryPrice"), safeFloat(pos, "markPrice"), safeFloat(pos, "unRealizedProfit")))
 		}
 	} else {
-		sb.WriteString("当前无持仓。\n")
+		sb.WriteString("No open positions.\n")
 	}
 
 	if stats := at.computeTradingStats(); stats != nil {
-		sb.WriteString(fmt.Sprintf("历史: %d 笔, 胜率 %.0f%%, 总盈亏 %.2f USDT\n",
+		sb.WriteString(fmt.Sprintf("History: %d trades, win rate %.0f%%, total PnL %.2f USDT\n",
 			stats.TotalTrades, stats.WinRate, stats.TotalPnL))
 	}
 
 	if orders := at.computeRecentOrders(); len(orders) > 0 {
-		sb.WriteString("最近平仓:\n")
+		sb.WriteString("Recent closes:\n")
 		for i, o := range orders {
 			if i >= 5 {
 				break
 			}
-			sb.WriteString(fmt.Sprintf("- %s %s 盈亏 %.2f USDT (%s)\n", o.Symbol, o.Side, o.RealizedPnL, o.HoldDuration))
+			sb.WriteString(fmt.Sprintf("- %s %s PnL %.2f USDT (%s)\n", o.Symbol, o.Side, o.RealizedPnL, o.HoldDuration))
 		}
 	}
 
-	sb.WriteString("\n候选币种: ")
+	sb.WriteString("\nCandidate coins: ")
 	for _, coin := range at.staticCoins() {
 		sb.WriteString(coin + " ")
 	}
-	sb.WriteString("\n回答控制在 800 字以内，不用 Markdown 之外的格式。")
+	sb.WriteString("\nKeep replies under 800 characters, plain text.")
 	return sb.String()
 }
 
