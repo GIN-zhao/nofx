@@ -177,3 +177,20 @@ func TestRiskRewardThresholdFromConfig(t *testing.T) {
 		t.Fatalf("R:R 4.0 must pass with min_risk_reward_ratio 3.0: %v", err)
 	}
 }
+
+// TestValidateJSONFormatTilde verifies "~" inside JSON string values (the
+// model writes it in reasoning prose) no longer fails the cycle, while a
+// "~" in a numeric field still does.
+func TestValidateJSONFormatTilde(t *testing.T) {
+	prose := `[{"symbol":"ETHUSDT","action":"close_short","confidence":80,
+		"reasoning":"full stop = ~-28 USDT, RSI7 ~67, pullback to ~1390"}]`
+	if err := validateJSONFormat(prose); err != nil {
+		t.Errorf("tilde in reasoning prose must be tolerated: %v", err)
+	}
+
+	numeric := `[{"symbol":"ETHUSDT","action":"close_short","confidence":80,
+		"stop_loss":130~140}]`
+	if err := validateJSONFormat(numeric); err == nil {
+		t.Error("tilde between numeric fields must still be rejected")
+	}
+}

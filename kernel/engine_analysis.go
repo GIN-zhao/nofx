@@ -380,6 +380,11 @@ func validateJSONFormat(jsonStr string) error {
 		return fmt.Errorf("JSON must start with [{ (whitespace allowed), actual: %s", trimmed[:min(20, len(trimmed))])
 	}
 
+	// "~" in numeric fields would express a range, but the model also writes
+	// it in free-text reasoning ("stop = ~-28 USDT"). Strip it from string
+	// values so prose can't fail the cycle; numeric fields keep the guard.
+	jsonStr = stripTildesInStrings(jsonStr)
+
 	if strings.Contains(jsonStr, "~") {
 		return fmt.Errorf("JSON cannot contain range symbol ~, all numbers must be precise single values")
 	}
@@ -402,6 +407,31 @@ func min(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// stripTildesInStrings removes "~" characters that appear inside JSON string
+// literals (tracking escapes), leaving any "~" outside strings untouched.
+func stripTildesInStrings(jsonStr string) string {
+	var sb strings.Builder
+	sb.Grow(len(jsonStr))
+	inString := false
+	escaped := false
+	for _, r := range jsonStr {
+		switch {
+		case inString && escaped:
+			escaped = false
+		case inString && r == '\\':
+			escaped = true
+		case inString && r == '"':
+			inString = false
+		case r == '"':
+			inString = true
+		case inString && r == '~':
+			continue
+		}
+		sb.WriteRune(r)
+	}
+	return sb.String()
 }
 
 func removeInvisibleRunes(s string) string {
