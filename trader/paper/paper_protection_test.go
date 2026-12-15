@@ -2,7 +2,27 @@ package paper
 
 import (
 	"testing"
+
+	"nofx/store"
 )
+
+// newTestBroker builds a paper broker over a temp SQLite store with a
+// trader row (initial balance 10000 USDT) and an injectable price function.
+func newTestBroker(t *testing.T, price float64) *Broker {
+	t.Helper()
+	st, err := store.New(t.TempDir() + "/paper_test.db")
+	if err != nil {
+		t.Fatalf("store.New: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	if err := st.Trader().Create(&store.Trader{ID: "test-trader", Name: "test", InitialBalance: 10000}); err != nil {
+		t.Fatalf("create trader: %v", err)
+	}
+	b := New(st, "test-trader")
+	b.priceFn = func(string) (float64, error) { return price, nil }
+	return b
+}
 
 // TestProtectionPartialUpdate verifies the moving-stop contract the AI adjust
 // action relies on: setting one leg keeps the other, values persist in

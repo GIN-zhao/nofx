@@ -19,8 +19,6 @@ import (
 const (
 	// takerFeeRate models OKX swap taker fees (0.05%).
 	takerFeeRate = 0.0005
-	// makerFeeRate models OKX swap maker fees (0.02%) — charged on limit fills.
-	makerFeeRate = 0.0002
 	// exchangeID marks every ledger row created by this broker.
 	exchangeID = "paper"
 )
@@ -30,10 +28,10 @@ type Broker struct {
 	traderID string
 	store    *store.Store
 
+	mu sync.Mutex // serializes ledger mutations
+
 	// priceFn overrides GetMarketPrice (test hook); nil = live OKX prices.
 	priceFn func(symbol string) (float64, error)
-
-	mu sync.Mutex // serializes ledger mutations
 }
 
 // New creates a paper broker bound to a trader row in the store.
@@ -76,13 +74,6 @@ func (b *Broker) balance() (map[string]interface{}, error) {
 		pnl := b.unrealizedPnL(pos)
 		unrealized += pnl
 	}
-	// Resting limit orders reserve their margin so the same funds cannot be
-	// opened twice while an entry order waits to fill.
-	pendingMargin, err := b.pendingMargin()
-	if err != nil {
-		return nil, err
-	}
-	marginUsed += pendingMargin
 
 	equity := wallet + unrealized
 	available := equity - marginUsed
@@ -109,20 +100,6 @@ func (b *Broker) positions() ([]*store.TraderPosition, []*store.TraderPosition, 
 		return nil, nil, err
 	}
 	return open, closed, nil
-}
-
-// pendingMargin sums the margin reserved by unfilled limit orders.
-// Caller must hold b.mu.
-func (b *Broker) pendingMargin() (float64, error) {
-	orders, err := b.store.Order().GetPendingLimitOrders(b.traderID)
-	if err != nil {
-		return 0, err
-	}
-	total := 0.0
-	for _, o := range orders {
-		total += o.Quantity * o.Price / math.Max(1, float64(o.Leverage))
-	}
-	return total, nil
 }
 
 // unrealizedPnL computes PnL for an open position at the live market price.
@@ -295,7 +272,7 @@ func (b *Broker) open(symbol, side string, quantity float64, leverage int) (map[
 		return nil, fmt.Errorf("paper: create position: %w", err)
 	}
 
-	if err := b.recordFill(order, price, quantity, fee, 0, false); err != nil {
+	if err := b.recordFill(order, price, quantity, fee, 0); err != nil {
 		return nil, err
 	}
 
@@ -383,7 +360,7 @@ func (b *Broker) closeLocked(symbol, side string, quantity float64, reason strin
 		}
 	}
 
-	if err := b.recordFill(order, price, quantity, fee, pnl, false); err != nil {
+	if err := b.recordFill(order, price, quantity, fee, pnl); err != nil {
 		return nil, err
 	}
 
@@ -527,8 +504,7 @@ func (b *Broker) CheckStops() ([]types.ClosedPnLRecord, error) {
 // Market & misc
 // ============================================================================
 
-// GetMarketPrice fetches the live OKX price for the symbol (or the injected
-// priceFn in tests).
+// GetMarketPrice fetches the live OKX price for the symbol.
 func (b *Broker) GetMarketPrice(symbol string) (float64, error) {
 	if b.priceFn != nil {
 		return b.priceFn(symbol)
@@ -537,7 +513,7 @@ func (b *Broker) GetMarketPrice(symbol string) (float64, error) {
 }
 
 // recordFill writes the fill row for an order. Caller must hold b.mu.
-func (b *Broker) recordFill(order *store.TraderOrder, price, quantity, fee, realizedPnL float64, isMaker bool) error {
+func (b *Broker) recordFill(order *store.TraderOrder, price, quantity, fee, realizedPnL float64) error {
 	nowMs := time.Now().UTC().UnixMilli()
 	return b.store.Order().CreateFill(&store.TraderFill{
 		TraderID:        b.traderID,
@@ -554,7 +530,6 @@ func (b *Broker) recordFill(order *store.TraderOrder, price, quantity, fee, real
 		Commission:      fee,
 		CommissionAsset: "USDT",
 		RealizedPnL:     realizedPnL,
-		IsMaker:         isMaker,
 		CreatedAt:       nowMs,
 	})
 }

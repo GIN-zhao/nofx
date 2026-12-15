@@ -9,7 +9,6 @@ import (
 	"nofx/notify"
 	"nofx/store"
 	"strings"
-	"time"
 )
 
 // ============================================================================
@@ -99,23 +98,6 @@ func telegramTools() []mcp.Tool {
 					"side":       map[string]any{"type": "string", "enum": []string{"long", "short"}, "description": "Optional side; defaults to the position on that symbol"},
 					"stop_loss":  map[string]any{"type": "number", "description": "New stop-loss price (0 = leave unchanged)"},
 					"take_profit": map[string]any{"type": "number", "description": "New take-profit price (0 = leave unchanged)"},
-				},
-				"required": []string{"symbol"},
-			},
-		}},
-		{Type: "function", Function: mcp.FunctionDef{
-			Name:        "list_pending_orders",
-			Description: "Fetch the currently resting limit orders (symbol, side, limit price, quantity, leverage, SL/TP, order age).",
-			Parameters:  objectSchema,
-		}},
-		{Type: "function", Function: mcp.FunctionDef{
-			Name: "cancel_order",
-			Description: "Cancel the resting limit order on a symbol (GTC orders never expire). Use when the user asks to cancel an order. This executes a real action — call it only when the user clearly expresses the intent to cancel.",
-			Parameters: map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"symbol": map[string]any{"type": "string", "description": "Order symbol, e.g. BTCUSDT"},
-					"side":   map[string]any{"type": "string", "enum": []string{"long", "short"}, "description": "Optional side; defaults to the order on that symbol"},
 				},
 				"required": []string{"symbol"},
 			},
@@ -237,9 +219,6 @@ func (at *AutoTrader) executeTelegramTool(name, argsJSON string) string {
 	case "get_positions":
 		return at.positionsForChat()
 
-	case "list_pending_orders":
-		return at.toolListPendingOrders()
-
 	case "get_account_status":
 		return at.accountStatusForChat()
 
@@ -306,13 +285,6 @@ func (at *AutoTrader) executeTelegramTool(name, argsJSON string) string {
 			tp = v
 		}
 		return at.toolAdjustProtection(symbol, strings.ToLower(str("side")), sl, tp)
-
-	case "cancel_order":
-		symbol := str("symbol")
-		if symbol == "" {
-			return "ERROR: symbol is required"
-		}
-		return at.toolCancelLimitOrder(market.Normalize(symbol), strings.ToLower(str("side")))
 
 	default:
 		return "ERROR: unknown tool " + name
@@ -508,47 +480,6 @@ func (at *AutoTrader) toolAdjustProtection(symbol, side string, stopLoss, takePr
 		fmt.Fprintf(&sb, "\nNew take-profit: %.4g", takeProfit)
 	}
 	return sb.String()
-}
-
-// toolListPendingOrders renders the resting limit orders for the chat AI.
-func (at *AutoTrader) toolListPendingOrders() string {
-	pending := at.pendingLimitOrders()
-	if len(pending) == 0 {
-		return "No resting limit orders."
-	}
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "%d resting limit orders:\n", len(pending))
-	for _, o := range pending {
-		symbol, _ := o["symbol"].(string)
-		side, _ := o["side"].(string)
-		createdAt := int64(safeFloat(o, "createdAt"))
-		age := ""
-		if createdAt > 0 {
-			age = fmt.Sprintf(" | age %s", roundDuration(time.Since(time.UnixMilli(createdAt)).Round(time.Minute)))
-		}
-		fmt.Fprintf(&sb, "- %s %s LIMIT @ %.4g | qty %.4g | %dx | SL %.4g TP %.4g%s\n",
-			symbol, strings.ToUpper(side), safeFloat(o, "limitPrice"), safeFloat(o, "quantity"),
-			int(safeFloat(o, "leverage")), safeFloat(o, "stopLoss"), safeFloat(o, "takeProfit"), age)
-	}
-	return sb.String()
-}
-
-// toolCancelLimitOrder cancels a resting limit order from the chat.
-func (at *AutoTrader) toolCancelLimitOrder(symbol, side string) string {
-	lo := at.limitOrderTrader()
-	if lo == nil {
-		return "ERROR: the current broker does not support limit orders"
-	}
-	if err := lo.CancelLimitOrder(symbol, side); err != nil {
-		logger.Warnf("⚠️ [Trader %s] telegram cancel_order %s failed: %v", at.id, symbol, err)
-		return "ERROR: cancel failed: " + err.Error()
-	}
-	logger.Infof("  ✓ Telegram manual cancel: %s %s limit order", symbol, side)
-	scope := strings.ToUpper(side)
-	if scope == "" {
-		scope = "all sides"
-	}
-	return fmt.Sprintf("✅ Cancelled the limit order on %s (%s)", symbol, scope)
 }
 
 // ============================================================================
@@ -765,8 +696,7 @@ func (at *AutoTrader) telegramAgentSystemPrompt() string {
 	sb.WriteString("- Use get_account_status / get_positions for account and position state.\n")
 	sb.WriteString("- When the user asks to close a position or cut a loss early: confirm the position with get_positions first, then execute with close_position (market close of the full position, bypasses the minimum hold time), then report the exit price and PnL to the user.\n")
 	sb.WriteString("- When the user asks to tighten or move a stop-loss, or adjust a take-profit, use adjust_protection (a long stop-loss must be below the current price; a short stop-loss must be above it).\n")
-	sb.WriteString("- Use list_pending_orders when the user asks about resting orders; when the user asks to cancel one, confirm it exists first, then call cancel_order (GTC orders never expire).\n")
-	sb.WriteString("- close_position, adjust_protection and cancel_order execute real actions: call them only on explicit user intent; when unsure, confirm with the user first. Never open or close positions on your own initiative.\n")
+	sb.WriteString("- close_position and adjust_protection execute real actions: call them only on explicit user intent; when unsure, confirm with the user first. Never open or close positions on your own initiative.\n")
 	sb.WriteString("- When the user asks to change the strategy, inspect the current config with get_strategy first, then submit a partial patch with update_strategy (untouched fields stay unchanged), and report the exact changes to the user.\n")
 	sb.WriteString("- If a tool returns ERROR, tell the user the reason honestly.\n")
 	sb.WriteString("- Always reply to the user in Simplified Chinese, plain text, under 800 characters.")

@@ -86,9 +86,8 @@ func (at *AutoTrader) runCycle() error {
 	logger.Infof("⏰ %s - AI decision cycle #%d", time.Now().Format("2006-01-02 15:04:05"), at.callCount)
 	logger.Info(strings.Repeat("=", 70))
 
-	// 1. SL/TP/liquidation + resting-limit fill checks before anything else.
+	// 1. SL/TP/liquidation check before anything else.
 	at.checkStops()
-	at.checkLimitFills()
 
 	// 2. Build the trading context from the live ledger + market data.
 	ctx, err := at.buildTradingContext()
@@ -241,20 +240,6 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 	}
 	at.peakPnLMu.Unlock()
 
-	// Resting limit orders — the AI re-evaluates them each cycle.
-	for _, o := range at.pendingLimitOrders() {
-		ctx.PendingOrders = append(ctx.PendingOrders, kernel.PendingOrderInfo{
-			Symbol:     market.Normalize(safeString(o, "symbol")),
-			Side:       safeString(o, "side"),
-			LimitPrice: safeFloat(o, "limitPrice"),
-			Quantity:   safeFloat(o, "quantity"),
-			Leverage:   int(safeFloat(o, "leverage")),
-			StopLoss:   safeFloat(o, "stopLoss"),
-			TakeProfit: safeFloat(o, "takeProfit"),
-			CreatedAt:  int64(safeFloat(o, "createdAt")),
-		})
-	}
-
 	totalPnL := equity - initial
 	totalPnLPct := 0.0
 	if initial > 0 {
@@ -397,9 +382,7 @@ func (at *AutoTrader) nextCycleNumber() int {
 }
 
 // filterDecisionsToUniverse keeps decisions only for coins we actually track
-// (candidates, open positions, or resting limit orders). The dedupe key is
-// symbol+action so the same cycle may cancel and re-place an order on one
-// symbol (price adjustment).
+// (candidates or open positions) and dedupes per symbol.
 func filterDecisionsToUniverse(decisions []kernel.Decision, ctx *kernel.Context) []kernel.Decision {
 	universe := make(map[string]bool)
 	for _, coin := range ctx.CandidateCoins {
@@ -407,9 +390,6 @@ func filterDecisionsToUniverse(decisions []kernel.Decision, ctx *kernel.Context)
 	}
 	for _, pos := range ctx.Positions {
 		universe[market.Normalize(pos.Symbol)] = true
-	}
-	for _, o := range ctx.PendingOrders {
-		universe[market.Normalize(o.Symbol)] = true
 	}
 
 	seen := make(map[string]bool)
@@ -420,36 +400,27 @@ func filterDecisionsToUniverse(decisions []kernel.Decision, ctx *kernel.Context)
 			continue
 		}
 		symbol := normalizedDecisionSymbol(d.Symbol)
-		if symbol == "" || !universe[symbol] {
-			logger.Infof("⚠️ Dropping decision for %s (%s): outside strategy universe", d.Symbol, d.Action)
+		if symbol == "" || !universe[symbol] || seen[symbol] {
+			logger.Infof("⚠️ Dropping decision for %s (%s): outside strategy universe or duplicated", d.Symbol, d.Action)
 			continue
 		}
-		key := symbol + "|" + strings.ToLower(strings.TrimSpace(d.Action))
-		if seen[key] {
-			logger.Infof("⚠️ Dropping decision for %s (%s): duplicated", d.Symbol, d.Action)
-			continue
-		}
-		seen[key] = true
+		seen[symbol] = true
 		d.Symbol = symbol
 		kept = append(kept, d)
 	}
 	return kept
 }
 
-// sortDecisionsByPriority orders closes → cancels → opens, higher confidence
-// first within each rank (cancels must run before new placements so a
-// cancel+replace pair works in one cycle).
+// sortDecisionsByPriority orders closes before opens, higher confidence first.
 func sortDecisionsByPriority(decisions []kernel.Decision) {
 	rank := func(action string) int {
 		switch action {
 		case "close_long", "close_short":
 			return 0
-		case "cancel_long", "cancel_short", "adjust_long", "adjust_short":
+		case "adjust_long", "adjust_short", "open_long", "open_short":
 			return 1
-		case "open_long", "open_short":
-			return 2
 		default:
-			return 3
+			return 2
 		}
 	}
 	sort.SliceStable(decisions, func(i, j int) bool {
@@ -472,15 +443,6 @@ func formatHoldDuration(ms int64) string {
 		return fmt.Sprintf("%dh%dm", hours, minutes)
 	}
 	return fmt.Sprintf("%dm", minutes)
-}
-
-// safeString extracts a string from a broker map, tolerating missing keys.
-func safeString(data map[string]interface{}, key string) string {
-	if data == nil {
-		return ""
-	}
-	s, _ := data[key].(string)
-	return s
 }
 
 // safeFloat extracts a float64 from a broker map, tolerating missing keys.

@@ -107,13 +107,6 @@ func (at *AutoTrader) openThrottleReason(decision kernel.Decision, ctx *kernel.C
 		return fmt.Sprintf("trade throttle: %s already has an open %s position; manage or close it before opening another side", symbol, pos.Side)
 	}
 
-	// One resting order per symbol: a second entry order would double-expose.
-	for _, o := range ctx.PendingOrders {
-		if normalizedDecisionSymbol(o.Symbol) == symbol {
-			return fmt.Sprintf("trade throttle: %s already has a pending limit order @ %.2f; cancel it (cancel_long/cancel_short) before placing another", symbol, o.LimitPrice)
-		}
-	}
-
 	if order := at.findRecentCloseOrder(symbol, time.Now().Add(-autopilotReentryCooldown)); order != nil {
 		age := time.Since(time.UnixMilli(order.CreatedAt))
 		remaining := autopilotReentryCooldown - age

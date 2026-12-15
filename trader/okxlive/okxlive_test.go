@@ -4,7 +4,6 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
-	"math"
 	"testing"
 )
 
@@ -141,27 +140,5 @@ func TestMarginMode(t *testing.T) {
 	}
 	if (&Broker{crossMargin: false}).marginMode() != "isolated" {
 		t.Error("expected isolated")
-	}
-}
-
-// ----------------------------------------------------------------------------
-// limit orders
-// ----------------------------------------------------------------------------
-
-func TestRoundToTick(t *testing.T) {
-	cases := []struct {
-		px, tickSz, want float64
-	}{
-		{100.123456, 0.1, 100.1},
-		{97000.37, 0.5, 97000.5},
-		{138.50, 0.1, 138.5},
-		{1.2345678, 0.001, 1.235}, // rounds to nearest tick
-		{100, 0.1, 100},
-		{100.123, 0, 100.123}, // non-positive tickSz passthrough
-	}
-	for _, c := range cases {
-		if got := roundToTick(c.px, c.tickSz); math.Abs(got-c.want) > 1e-9 {
-			t.Errorf("roundToTick(%v, %v) = %v, want %v", c.px, c.tickSz, got, c.want)
-		}
 	}
 }

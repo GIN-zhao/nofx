@@ -36,9 +36,8 @@ types.Trader 接口
 
 | 文件 | 内容 |
 | :--- | :--- |
-| `trader.go` | HMAC-SHA256 签名客户端、账户校验与双向持仓切换、合约参数（ctVal/lotSz/minSz/tickSz）缓存 |
+| `trader.go` | HMAC-SHA256 签名客户端、账户校验与双向持仓切换、合约参数（ctVal/lotSz/minSz）缓存 |
 | `orders.go` | 市价开/平仓（张数换算）、SL/TP 策略委托（挂单/改单/撤单）、杠杆设置 |
-| `limits.go` | 限价挂单（tickSz 取整 + attachAlgoOrds 附带 SL/TP）、挂单成交轮询、撤单 |
 | `account.go` | 余额/持仓/最新价（映射为 paper 兼容格式）、服务端平仓检测（CheckStops） |
 
 ## 3. OKX 账户要求
@@ -56,23 +55,6 @@ types.Trader 接口
 - AI 决策给出的是**币的数量**（如 0.05 BTC），broker 按 `张数 = 数量 / ctVal`
   换算并向下取整到 lotSz；低于最小张数直接报错（不会部分成交）。
 - 开仓前自动撤掉该币该方向的旧策略委托（防止残留保护单干扰）、设置杠杆、然后市价单。
-
-### 限价挂单（GTC maker 单，paper + live 一致）
-
-AI 可输出 `order_type=limit` + `limit_price` 在结构位挂限价单（GTC，永不过期），
-等待回踩成交而不是市价追单。行为细节：
-
-- **挂单价按 tickSz 取整**（OKX 合约参数），方向必须挂在现价远端（买单低于现价、
-  卖单高于现价），可立即成交的限价单会被拒绝——那是市价单的活。
-- **SL/TP 随挂单提交**（OKX `attachAlgoOrds`）：成交（含部分成交）即自动激活
-  策略委托，撤单/过期即失效——不需要机器人二次挂保护单。
-- **成交检测**：机器人每 60 秒轮询订单状态，`live → filled` 转换时推送 Telegram
-  + 邮件（成交价 = avgPx）。paper 账本在价格穿越限价时按限价成交（0.02% maker
-  费率），未成交挂单预留保证金。
-- **生命周期**：每个决策周期 AI 重新评估挂单——结构失效用 `cancel_long`/`cancel_short`
-  撤单；改价 = 先撤后挂（同一周期执行）。机器人重启后挂单自动恢复
-  （paper 读本地 NEW 状态 LIMIT 单；live 用本地意图行与 OKX orders-pending 对账）。
-- 同币种同时只允许一张挂单；挂单占用持仓名额。
 
 ### 止损 / 止盈（挂交易所侧）
 

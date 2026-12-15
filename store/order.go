@@ -25,7 +25,6 @@ type TraderOrder struct {
 	Quantity          float64 `gorm:"column:quantity;not null" json:"quantity"`
 	Price             float64 `gorm:"column:price;default:0" json:"price"`
 	StopPrice         float64 `gorm:"column:stop_price;default:0" json:"stop_price"`
-	TakeProfitPrice   float64 `gorm:"column:take_profit_price;default:0" json:"take_profit_price"`
 	Status            string  `gorm:"column:status;not null;default:NEW;index:idx_orders_status" json:"status"`
 	FilledQuantity    float64 `gorm:"column:filled_quantity;default:0" json:"filled_quantity"`
 	AvgFillPrice      float64 `gorm:"column:avg_fill_price;default:0" json:"avg_fill_price"`
@@ -126,7 +125,6 @@ func (s *OrderStore) InitTables() error {
 			}
 
 			// Ensure indexes exist
-			s.db.Exec(`ALTER TABLE trader_orders ADD COLUMN IF NOT EXISTS take_profit_price DOUBLE PRECISION DEFAULT 0`)
 			s.db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_exchange_unique ON trader_orders(exchange_id, exchange_order_id)`)
 			s.db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_fills_exchange_unique ON trader_fills(exchange_id, exchange_trade_id)`)
 			s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_orders_trader_id ON trader_orders(trader_id)`)
@@ -224,19 +222,6 @@ func (s *OrderStore) GetOrderByExchangeID(exchangeID, exchangeOrderID string) (*
 		return nil, fmt.Errorf("failed to get order: %w", err)
 	}
 	return &order, nil
-}
-
-// GetPendingLimitOrders returns the trader's unfilled limit orders (status
-// NEW), oldest first, so callers can render or reconcile resting orders.
-func (s *OrderStore) GetPendingLimitOrders(traderID string) ([]*TraderOrder, error) {
-	var orders []*TraderOrder
-	err := s.db.Where("trader_id = ? AND type = ? AND status = ?", traderID, "LIMIT", "NEW").
-		Order("created_at ASC").
-		Find(&orders).Error
-	if err != nil {
-		return nil, fmt.Errorf("failed to query pending limit orders: %w", err)
-	}
-	return orders, nil
 }
 
 // GetTraderOrders gets trader's order list

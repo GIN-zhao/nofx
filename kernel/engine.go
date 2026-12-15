@@ -74,19 +74,6 @@ type RecentOrder struct {
 	HoldDuration string  `json:"hold_duration"` // Hold duration, e.g. "2h30m"
 }
 
-// PendingOrderInfo describes a resting limit order (for AI input) so the AI
-// can evaluate each cycle whether to keep or cancel it.
-type PendingOrderInfo struct {
-	Symbol     string  `json:"symbol"`
-	Side       string  `json:"side"` // "long" or "short"
-	LimitPrice float64 `json:"limit_price"`
-	Quantity   float64 `json:"quantity"`
-	Leverage   int     `json:"leverage"`
-	StopLoss   float64 `json:"stop_loss"`
-	TakeProfit float64 `json:"take_profit"`
-	CreatedAt  int64   `json:"created_at"` // Unix milliseconds UTC
-}
-
 // Context trading context (complete information passed to AI)
 type Context struct {
 	CurrentTime    string                  `json:"current_time"`
@@ -94,7 +81,6 @@ type Context struct {
 	CallCount      int                     `json:"call_count"`
 	Account        AccountInfo             `json:"account"`
 	Positions      []PositionInfo          `json:"positions"`
-	PendingOrders  []PendingOrderInfo      `json:"pending_orders,omitempty"`
 	CandidateCoins []CandidateCoin         `json:"candidate_coins"`
 	TradingStats   *TradingStats           `json:"trading_stats,omitempty"`
 	RecentOrders   []RecentOrder           `json:"recent_orders,omitempty"`
@@ -104,17 +90,13 @@ type Context struct {
 // Decision AI trading decision
 type Decision struct {
 	Symbol string `json:"symbol"`
-	Action string `json:"action"` // "open_long", "open_short", "close_long", "close_short", "cancel_long", "cancel_short", "hold", "wait"
+	Action string `json:"action"` // "open_long", "open_short", "close_long", "close_short", "hold", "wait"
 
 	// Opening position parameters
 	Leverage        int     `json:"leverage,omitempty"`
 	PositionSizeUSD float64 `json:"position_size_usd,omitempty"`
 	StopLoss        float64 `json:"stop_loss,omitempty"`
 	TakeProfit      float64 `json:"take_profit,omitempty"`
-
-	// Limit order parameters (open actions only)
-	OrderType  string  `json:"order_type,omitempty"` // "" / "market" / "limit"
-	LimitPrice float64 `json:"limit_price,omitempty"`
 
 	// Common parameters
 	Confidence int     `json:"confidence,omitempty"` // Confidence level (0-100)

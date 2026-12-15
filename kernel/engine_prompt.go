@@ -226,26 +226,18 @@ func writeOutputFormat(sb *strings.Builder, accountEquity, btcEthPosValueRatio f
 		sb.WriteString(fmt.Sprintf("  {\"symbol\": \"BTCUSDT\", \"action\": \"open_short\", \"leverage\": %d, \"position_size_usd\": %.0f, \"stop_loss\": 97000, \"take_profit\": 91000, \"confidence\": 85, \"risk_usd\": 300},\n",
 			riskControl.BTCETHMaxLeverage, examplePositionSize))
 		sb.WriteString("  {\"symbol\": \"ETHUSDT\", \"action\": \"close_long\"},\n")
-		sb.WriteString("  {\"symbol\": \"SOLUSDT\", \"action\": \"open_long\", \"order_type\": \"limit\", \"limit_price\": 138.50, \"leverage\": 5, \"position_size_usd\": 200, \"stop_loss\": 132.00, \"take_profit\": 158.00, \"confidence\": 80, \"risk_usd\": 100},\n")
-		sb.WriteString("  {\"symbol\": \"SOLUSDT\", \"action\": \"adjust_long\", \"stop_loss\": 135.00, \"reasoning\": \"pullback held the 1h EMA; trail stop under it\"},\n")
-		sb.WriteString("  {\"symbol\": \"SOLUSDT\", \"action\": \"cancel_long\"}\n")
+		sb.WriteString("  {\"symbol\": \"SOLUSDT\", \"action\": \"adjust_long\", \"stop_loss\": 135.00, \"reasoning\": \"pullback held the 1h EMA; trail stop under it\"}\n")
 	}
 	sb.WriteString("]\n```\n")
 	sb.WriteString("</decision>\n\n")
 
 	sb.WriteString("## Field Description\n\n")
-	sb.WriteString("- `action`: open_long | open_short | close_long | close_short | cancel_long | cancel_short | adjust_long | adjust_short | hold | wait\n")
+	sb.WriteString("- `action`: open_long | open_short | close_long | close_short | adjust_long | adjust_short | hold | wait\n")
 	sb.WriteString(fmt.Sprintf("- `confidence`: 0-100 (opening recommended ≥ %d)\n", riskControl.MinConfidence))
 	sb.WriteString("- Required when opening: leverage, position_size_usd, stop_loss, take_profit, confidence, risk_usd\n")
 	sb.WriteString("- `adjust_long` / `adjust_short`: move the SL/TP of an EXISTING position (side selects the position). Provide stop_loss and/or take_profit; a leg left at 0/omitted keeps its current value. Rules:\n")
 	sb.WriteString("  - long: stop_loss < current price < take_profit; short mirrored. At least one leg > 0\n")
 	sb.WriteString("  - Re-evaluate EVERY open position's protection every cycle: trail the stop to structure (swing lows/highs, EMAs) as the trend confirms, move to breakeven after a strong push, extend or pull in the target as momentum shifts. Loosening a stop to give volatility room is allowed when justified — protection is NOT set-and-forget\n")
-	sb.WriteString("- `order_type`: \"market\" (default, omitted or empty) or \"limit\"\n")
-	sb.WriteString("- `limit_price`: required when order_type=\"limit\". Places a resting maker order (GTC — never expires):\n")
-	sb.WriteString("  - open_long limit: limit_price must be BELOW current price (buy the dip at structure — EMA retest, prior swing low, BOLL lower band)\n")
-	sb.WriteString("  - open_short limit: limit_price must be ABOVE current price (sell the rally at resistance)\n")
-	sb.WriteString("  - stop_loss < limit_price < take_profit for longs (mirrored for shorts); SL/TP auto-arm on fill\n")
-	sb.WriteString("  - Pending orders re-evaluate every cycle: cancel via cancel_long/cancel_short (symbol only). To change the price, cancel and re-place in the same cycle\n")
 	sb.WriteString("- **IMPORTANT**: all numeric values must be calculated numbers, NOT formulas/expressions (e.g. use `27.76`, not `3000 * 0.01`)\n")
 	if singleSymbol {
 		sb.WriteString(fmt.Sprintf("- **This strategy trades only %s.** The JSON `symbol` MUST match `%s` exactly — do not add USDT/USDC suffix variants.\n", primarySymbol, primarySymbol))
@@ -391,29 +383,6 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 		}
 	} else {
 		sb.WriteString("Current Positions: None\n\n")
-	}
-
-	// Resting limit orders — the AI must re-evaluate each cycle.
-	if len(ctx.PendingOrders) > 0 {
-		sb.WriteString("## Pending Limit Orders (GTC — re-evaluate now)\n")
-		nowMs := time.Now().UnixMilli()
-		for i, o := range ctx.PendingOrders {
-			ageMin := (nowMs - o.CreatedAt) / (1000 * 60)
-			if ageMin < 0 {
-				ageMin = 0
-			}
-			sb.WriteString(fmt.Sprintf("%d. %s %s LIMIT @ %.4f | Qty %.4f | Lev %dx | SL %.4f TP %.4f | placed %d min ago\n",
-				i+1, o.Symbol, strings.ToUpper(o.Side), o.LimitPrice, o.Quantity, o.Leverage, o.StopLoss, o.TakeProfit, ageMin))
-			if md, ok := ctx.MarketDataMap[o.Symbol]; ok && md.CurrentPrice > 0 {
-				distance := (o.LimitPrice - md.CurrentPrice) / md.CurrentPrice * 100
-				fillsWhen := "fills when price drops to it"
-				if o.Side == "short" {
-					fillsWhen = "fills when price rises to it"
-				}
-				sb.WriteString(fmt.Sprintf("   current %.4f (%.2f%% away, %s)\n", md.CurrentPrice, distance, fillsWhen))
-			}
-		}
-		sb.WriteString("Keep only orders whose structure thesis still holds; cancel the rest via cancel_long/cancel_short. To adjust a price: cancel + re-place in the same cycle.\n\n")
 	}
 
 	// Candidate coins (exclude coins already in positions to avoid duplicate data)

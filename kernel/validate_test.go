@@ -115,76 +115,15 @@ func TestFixedExitDecisionStillRequiresTakeProfit(t *testing.T) {
 	}
 }
 
-// TestLimitOrderValidation covers the order_type matrix: limit entries are
-// validated against the limit price as the entry reference, marketable
-// ordering is rejected, and unknown types error instead of falling back.
-func TestLimitOrderValidation(t *testing.T) {
+// TestAdjustValidation covers the adjust_long/adjust_short contract: at
+// least one SL/TP leg is required, and the legs must order correctly when
+// both are set.
+func TestAdjustValidation(t *testing.T) {
 	tests := []struct {
 		name      string
 		decision  Decision
 		wantError bool
 	}{
-		{
-			name: "valid long limit (SL < limit < TP, R:R >= 3)",
-			decision: Decision{
-				Symbol: "SOLUSDT", Action: "open_long", OrderType: "limit", LimitPrice: 100,
-				Leverage: 5, PositionSizeUSD: 200, StopLoss: 95, TakeProfit: 120,
-			},
-			wantError: false,
-		},
-		{
-			name: "valid short limit (TP < limit < SL)",
-			decision: Decision{
-				Symbol: "SOLUSDT", Action: "open_short", OrderType: "limit", LimitPrice: 200,
-				Leverage: 5, PositionSizeUSD: 200, StopLoss: 210, TakeProfit: 170,
-			},
-			wantError: false,
-		},
-		{
-			name: "limit without limit_price errors",
-			decision: Decision{
-				Symbol: "SOLUSDT", Action: "open_long", OrderType: "limit",
-				Leverage: 5, PositionSizeUSD: 200, StopLoss: 95, TakeProfit: 120,
-			},
-			wantError: true,
-		},
-		{
-			name: "market with limit_price errors",
-			decision: Decision{
-				Symbol: "SOLUSDT", Action: "open_long", OrderType: "market", LimitPrice: 100,
-				Leverage: 5, PositionSizeUSD: 200, StopLoss: 95, TakeProfit: 120,
-			},
-			wantError: true,
-		},
-		{
-			name: "unknown order_type errors (no silent fallback)",
-			decision: Decision{
-				Symbol: "SOLUSDT", Action: "open_long", OrderType: "stop",
-				Leverage: 5, PositionSizeUSD: 200, StopLoss: 95, TakeProfit: 120,
-			},
-			wantError: true,
-		},
-		{
-			name: "long limit with SL above limit errors",
-			decision: Decision{
-				Symbol: "SOLUSDT", Action: "open_long", OrderType: "limit", LimitPrice: 100,
-				Leverage: 5, PositionSizeUSD: 200, StopLoss: 105, TakeProfit: 120,
-			},
-			wantError: true,
-		},
-		{
-			name: "limit R:R below 3 from limit price errors",
-			decision: Decision{
-				Symbol: "SOLUSDT", Action: "open_long", OrderType: "limit", LimitPrice: 100,
-				Leverage: 5, PositionSizeUSD: 200, StopLoss: 95, TakeProfit: 110,
-			},
-			wantError: true,
-		},
-		{
-			name:      "cancel_long passes with symbol only",
-			decision:  Decision{Symbol: "SOLUSDT", Action: "cancel_long"},
-			wantError: false,
-		},
 		{
 			name:      "adjust_long single leg passes",
 			decision:  Decision{Symbol: "SOLUSDT", Action: "adjust_long", StopLoss: 95},
@@ -210,24 +149,12 @@ func TestLimitOrderValidation(t *testing.T) {
 			decision:  Decision{Symbol: "SOLUSDT", Action: "adjust_short", StopLoss: 170, TakeProfit: 210},
 			wantError: true,
 		},
-		{
-			name: "backward compat: open without order_type is market",
-			decision: Decision{
-				Symbol: "SOLUSDT", Action: "open_long",
-				Leverage: 5, PositionSizeUSD: 200, StopLoss: 95, TakeProfit: 120,
-			},
-			wantError: false,
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			d := tt.decision
-			err := validateDecision(&d, 1000, 10, 5, 10.0, 1.5, 3.0)
-			if (err != nil) != tt.wantError {
+			if err := validateDecision(&d, 1000, 10, 5, 10.0, 1.5, 3.0); (err != nil) != tt.wantError {
 				t.Errorf("validateDecision() error = %v, wantError %v", err, tt.wantError)
-			}
-			if !tt.wantError && tt.decision.Action == "open_long" && tt.decision.OrderType == "" && d.OrderType != "market" {
-				t.Errorf("empty order_type not normalized to market, got %q", d.OrderType)
 			}
 		})
 	}
@@ -235,16 +162,18 @@ func TestLimitOrderValidation(t *testing.T) {
 
 // TestRiskRewardThresholdFromConfig verifies the open-validation R:R floor
 // follows the configured min_risk_reward_ratio — the prompt advertises the
-// config value, so the validator must enforce the same number.
+// config value, so the validator must enforce the same number. Market
+// opens compute R:R exactly 4.0 (synthetic entry at 20% of the SL→TP
+// range), so a 5.0 floor must reject and a 3.0 floor must pass.
 func TestRiskRewardThresholdFromConfig(t *testing.T) {
 	d := Decision{
-		Symbol: "SOLUSDT", Action: "open_long", OrderType: "limit", LimitPrice: 100,
-		Leverage: 5, PositionSizeUSD: 200, StopLoss: 98, TakeProfit: 104, // R:R exactly 2.0
+		Symbol: "SOLUSDT", Action: "open_long",
+		Leverage: 5, PositionSizeUSD: 200, StopLoss: 95, TakeProfit: 120,
 	}
-	if err := validateDecision(&d, 1000, 10, 5, 10.0, 1.5, 3.0); err == nil {
-		t.Fatal("R:R 2.0 must be rejected when min_risk_reward_ratio is 3.0")
+	if err := validateDecision(&d, 1000, 10, 5, 10.0, 1.5, 5.0); err == nil {
+		t.Fatal("R:R 4.0 must be rejected when min_risk_reward_ratio is 5.0")
 	}
-	if err := validateDecision(&d, 1000, 10, 5, 10.0, 1.5, 2.0); err != nil {
-		t.Fatalf("R:R 2.0 must pass with min_risk_reward_ratio 2.0: %v", err)
+	if err := validateDecision(&d, 1000, 10, 5, 10.0, 1.5, 3.0); err != nil {
+		t.Fatalf("R:R 4.0 must pass with min_risk_reward_ratio 3.0: %v", err)
 	}
 }
