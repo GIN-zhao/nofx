@@ -84,12 +84,6 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 		sb.WriteString("Only open positions when multiple signals resonate. You have:\n")
 		e.writeAvailableIndicators(&sb)
 		sb.WriteString(fmt.Sprintf("\nFeel free to use any effective analysis method, but **confidence ≥ %d** is required to open positions; avoid low-quality behaviors such as single-indicator entries, contradictory signals, sideways chop, or re-entering immediately after a close.\n\n", riskControl.MinConfidence))
-		sb.WriteString("## Market vs Limit Entries — Fade Extremes, Don't Chase\n\n")
-		sb.WriteString("- **Default to resting limit orders at structure instead of chasing.** Buy weakness: place LONG limits below price at support (higher-timeframe EMA retest, prior swing low, Bollinger lower band). Sell strength: place SHORT limits above price at resistance (prior swing high, falling higher-timeframe EMA, Bollinger upper band). Do not market-chase extended moves.\n")
-		sb.WriteString("- Let higher-timeframe structure pick the side and the zone: in a 4h downtrend, rallies into the falling 4h EMA / prior supply are short-limit territory (fade the rally); in a 4h uptrend, pullbacks into the rising 4h EMA / prior demand are long-limit territory. Against the 4h trend, work only the deepest, most proven levels — or stand aside.\n")
-		sb.WriteString("- Anchor each limit at a zone with history: levels where price reacted recently, where a recent completed trade entered or was stopped, or where a previous pending order sat unfilled while price ran away. Learn from that history — if your last similar entry was stopped quickly, the level was wrong; move further out or skip it.\n")
-		sb.WriteString("- **Re-evaluate every pending order each cycle** against the freshest structure: if the level is stale, price drifted away without triggering, or a better zone formed, cancel and re-place at the improved price in the SAME cycle (cancel_long/cancel_short then open_*_limit). If the structure is invalidated, cancel and stand aside. Pending orders are working orders, never set-and-forget.\n")
-		sb.WriteString("- Market orders are reserved for confirmed momentum breakouts (strong volume + range expansion + aligned timeframes) that are unlikely to offer a pullback fill.\n\n")
 	}
 
 	// 6. Decision process
